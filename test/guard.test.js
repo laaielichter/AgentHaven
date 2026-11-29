@@ -13,6 +13,24 @@ const tmpStore = () => new Store({ dataDir: fs.mkdtempSync(path.join(os.tmpdir()
 const fakeDiscordToken = (signature = 'Z'.repeat(27), id = '123456789012345678') =>
   `${Buffer.from(id).toString('base64url')}.AbC_-7.${signature}`;
 
+test('guard: secret access key assignments cannot escape shared-memory redaction', () => {
+  const token = 'Ab3x'.repeat(10); // Synthetic AWS-style secret value.
+  for (const [input, expected] of [
+    [`AWS_SECRET_ACCESS_KEY=${token}`, 'AWS_SECRET_ACCESS_KEY=[secret removed]'],
+    [`AWS_SECRET_ACCESS_KEY="${token}"`, 'AWS_SECRET_ACCESS_KEY="[secret removed]"'],
+    [`AWS_SECRET_ACCESS_KEY='${token}'`, "AWS_SECRET_ACCESS_KEY='[secret removed]'"],
+    ['AWS_SECRET_ACCESS_KEY="correct horse battery"', 'AWS_SECRET_ACCESS_KEY="[secret removed]"'],
+  ]) {
+    const scanned = inspect(input);
+    assert.equal(scanned.text, expected, input);
+    assert.deepEqual(scanned.secrets, ['password']);
+    assert.deepEqual(inspect(scanned.text).secrets, [], 'redaction must be idempotent');
+  }
+  for (const ordinary of ['Set AWS_SECRET_ACCESS_KEY in production', 'Secret access key rotation is scheduled']) {
+    assert.deepEqual(inspect(ordinary).secrets, [], ordinary);
+  }
+});
+
 test('guard: Firecrawl API keys are fully removed without masking ordinary text', () => {
   for (const token of [
     'fc-' + 'Ab3x'.repeat(9),
@@ -115,6 +133,37 @@ test('guard: xAI API keys are redacted without masking ordinary text', () => {
     'xai_' + 'A'.repeat(36),
     'xai-' + 'A'.repeat(150_000),
   ]) assert.deepEqual(inspect(ordinary).secrets, [], ordinary.slice(0, 80));
+});
+
+test('guard: Tavily API keys are redacted before reaching shared agent memory', () => {
+  const token = 'tvly-' + 'Ab3x'.repeat(10);
+  for (const input of [token, `Use ${token} for search`, `Bearer ${token}`]) {
+    const result = inspect(input);
+    assert.deepEqual(result.secrets, ['Tavily API key']);
+    assert.equal(result.text, input.replace(token, '[Tavily API key removed]'));
+    assert.deepEqual(inspect(result.text).secrets, [], 'redaction must be idempotent');
+  }
+
+  for (const ordinary of [
+    'tvly-search-plugin',
+    'tvly-' + 'a'.repeat(31),
+    'tvly-' + 'A'.repeat(129),
+    `prefix_${token}`,
+    `prefix${token}`,
+    'tvly_' + 'A'.repeat(40),
+    'see tvly-search-plugin-configuration-reference-docs table',
+    'the tvly-search_client_configuration_reference_module module',
+    'see tvly-rotate-ci-token-for-release-2024-notes here',
+    'tvly-web-search-agent-integration-guide-for-tavily',
+  ]) {
+    const result = inspect(ordinary);
+    assert.deepEqual(result.secrets, [], ordinary.slice(0, 80));
+    assert.equal(result.text, ordinary, 'ordinary identifier must be preserved');
+  }
+
+  const started = process.hrtime.bigint();
+  assert.deepEqual(inspect('tvly-' + 'A'.repeat(150_000)).secrets, []);
+  assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 500, 'Tavily pattern exceeded 500 ms');
 });
 
 test('guard: Resend API keys are redacted without masking ordinary identifiers', () => {
@@ -242,6 +291,39 @@ test('guard: redacts Cloudflare API credentials with strict shape and boundaries
   assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 500);
 });
 
+test('guard: redacts GitLab CI job tokens in legacy and JWT forms', () => {
+  const legacy = 'glcbt-' + 'Ab3_'.repeat(8);
+  const jwt = 'glcbt-' + ['eyJ0eXAiOiJKV1QifQ', 'eyJpc3MiOiJnaXRsYWIiLCJzdWIiOiJ1c2VyIn0', 'Ab3_'.repeat(12)].join('.');
+  const customized = 'acme-glcbt-' + 'Ab3_'.repeat(8);
+  for (const token of [legacy, jwt, customized]) {
+    for (const raw of [token, `job token: ${token} ready`, `CI_JOB_TOKEN=${token}`]) {
+      const result = inspect(raw);
+      assert.deepEqual(result.secrets, ['GitLab CI job token'], raw.slice(0, 80));
+      assert.ok(!result.text.includes(token), 'never retain a token fragment');
+      assert.equal(inspect(result.text).secrets.length, 0, 'redaction is idempotent');
+    }
+  }
+});
+
+test('guard: GitLab CI token near misses and embedded identifiers are not partially redacted', () => {
+  const legacy = 'glcbt-' + 'Ab3_'.repeat(8);
+  for (const text of [
+    'glcbt- is the documented prefix',
+    'glcbt-' + 'A'.repeat(19),
+    'prefix_' + legacy,
+    legacy + '.extra',
+    'glcbt-' + 'Ab3_'.repeat(3) + '!',
+    'glcbt-abc.def.ghi',
+    'see glcbt-search-plugin-configuration-reference-docs here',
+    'the glcbt-search_client_configuration_reference_module',
+    'see glcbt-rotate-ci-token-for-release-2024-notes here'
+  ]) {
+    const result = inspect(text);
+    assert.deepEqual(result.secrets, [], text.slice(0, 80));
+    assert.equal(result.text, text, 'ordinary identifiers must remain unchanged');
+  }
+});
+
 test('guard: redacts GitLab runner authentication tokens without masking identifiers', () => {
   for (const prefix of ['glrt', 'glrtr']) {
     const token = `${prefix}-${'Ab3d'.repeat(8)}`;
@@ -259,6 +341,31 @@ test('guard: redacts GitLab runner authentication tokens without masking identif
   const start = process.hrtime.bigint();
   assert.deepEqual(inspect(`glrt-${'A'.repeat(150_000)}`).secrets, []);
   assert.ok(Number(process.hrtime.bigint() - start) / 1e6 < 500);
+});
+
+test('guard: removes GitLab pipeline trigger credentials from shared memory', () => {
+  const token = 'glptt-' + 'Ab3x'.repeat(8); // Synthetic, not an issued token.
+  for (const input of [token, `pipeline ${token} ready`, `Bearer ${token}`]) {
+    const result = inspect(input);
+    assert.deepEqual(result.secrets, ['GitLab pipeline trigger token']);
+    assert.equal(result.text, input.replace(token, '[GitLab pipeline trigger token removed]'));
+    assert.deepEqual(inspect(result.text).secrets, []);
+  }
+  for (const ordinary of [
+    'GitLab uses glptt- for pipeline trigger tokens',
+    'glptt-' + 'a'.repeat(32),
+    'glptt-' + 'A'.repeat(19),
+    'glptt-' + 'A'.repeat(129),
+    'prefix_' + token,
+    'glptt-' + 'a'.repeat(100_000),
+  ]) {
+    assert.deepEqual(inspect(ordinary).secrets, [], ordinary.slice(0, 80));
+  }
+  // A suffix is part of the opaque token alphabet, so fail closed instead
+  // of exposing the enlarged credential or masking only a prefix.
+  const extended = token + '_suffix';
+  assert.deepEqual(inspect(extended).secrets, ['GitLab pipeline trigger token']);
+  assert.equal(inspect(extended).text, '[GitLab pipeline trigger token removed]');
 });
 
 test('guard: redacts GitLab deploy tokens before shared-memory storage', () => {
@@ -478,6 +585,43 @@ test('guard: Tailscale API, auth, client, SCIM and webhook keys are redacted', (
     assert.deepEqual(result.secrets, [], ordinary);
     assert.equal(result.text, ordinary);
   }
+});
+
+test('guard: LangSmith personal and service keys are redacted without masking identifiers', () => {
+  for (const kind of ['pt', 'sk']) {
+    const prefix = `lsv2_${kind}_`;
+    const token = prefix + 'Ab3x'.repeat(9);
+    for (const input of [token, `LangSmith: ${token} ready`]) {
+      const result = inspect(input);
+      assert.deepEqual(result.secrets, ['LangSmith API key']);
+      assert.equal(result.text, input.replace(token, '[LangSmith API key removed]'));
+      assert.deepEqual(inspect(result.text).secrets, [], 'redaction must be idempotent');
+    }
+    // Uppercase at the end of the body must still be recognized.
+    assert.deepEqual(inspect(prefix + 'a'.repeat(39) + 'Z').secrets, ['LangSmith API key']);
+    for (const ordinary of [
+      prefix + 'a'.repeat(23),
+      prefix + 'a'.repeat(24),
+      prefix + 'a'.repeat(256),
+      prefix + 'a'.repeat(257),
+      prefix + 'A'.repeat(257),
+      'prefix_' + token,
+      prefix + 'search-plugin-configuration-reference-docs',
+      prefix + 'search_client_configuration_reference_module',
+      prefix + 'rotate-ci-token-for-release-2024-notes',
+    ]) {
+      const result = inspect(ordinary);
+      assert.deepEqual(result.secrets, [], ordinary.slice(0, 80));
+      assert.equal(result.text, ordinary, 'ordinary identifiers must remain unchanged');
+    }
+    assert.equal(inspect(token + '_suffix').text, '[LangSmith API key removed]');
+  }
+  assert.deepEqual(inspect('lsv2_unknown_' + 'a'.repeat(36)).secrets, []);
+  const started = process.hrtime.bigint();
+  for (const ch of ['a', 'A']) {
+    assert.deepEqual(inspect('lsv2_pt_' + ch.repeat(150_000)).secrets, []);
+  }
+  assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 500, 'LangSmith pattern exceeded 500 ms');
 });
 
 test('guard: Notion integration tokens are removed without catching ordinary identifiers', () => {
@@ -795,6 +939,8 @@ test('guard: redacts Authorization header credentials without false positives', 
   for (const [input, expected] of [
     [`Authorization: Bearer ${credential}`, 'Authorization: Bearer [authorization token removed]'],
     [`authorization: token ${credential}`, 'authorization: token [authorization token removed]'],
+    ['Authorization: Bearer short', 'Authorization: Bearer [authorization token removed]'],
+    ['Authorization: Token abcdefghijklmno', 'Authorization: Token [authorization token removed]'],
     [`-H 'Authorization: Basic ${credential}=' https://api.example.com`, "-H 'Authorization: Basic [authorization token removed]' https://api.example.com"],
     [`curl -H "Authorization: Bearer ${credential}" https://api.example.com`, 'curl -H "Authorization: Bearer [authorization token removed]" https://api.example.com'],
   ]) {
@@ -805,8 +951,6 @@ test('guard: redacts Authorization header credentials without false positives', 
   }
   for (const ordinary of [
     'Use a Bearer token in the Authorization header',
-    'Authorization: Bearer short',
-    'Authorization: Token abcdefghijklmno', // one character below the detection threshold
     'Authorization: Bearer \nnext line',
   ]) assert.deepEqual(inspect(ordinary).secrets, [], ordinary);
 
@@ -1191,4 +1335,24 @@ test('guard: redacts generated-format PostHog secrets without masking prose', ()
   const started = process.hrtime.bigint();
   assert.equal(inspect(longToken).text, marker);
   assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 500, 'PostHog scan exceeded 500 ms');
+});
+
+test('guard: redact Google OAuth client secrets as complete tokens', () => {
+  const token = 'GOCSPX-' + 'Ab3x'.repeat(7); // Synthetic 28-character body.
+  for (const input of [token, `client secret: ${token} ready`, `"${token}"`]) {
+    const result = inspect(input);
+    assert.deepEqual(result.secrets, ['Google OAuth client secret']);
+    assert.equal(result.text, input.replace(token, '[Google OAuth client secret removed]'));
+    assert.deepEqual(inspect(result.text).secrets, [], 'redaction is idempotent');
+  }
+  for (const ordinary of [
+    'GOCSPX- is the Google OAuth client-secret prefix',
+    'GOCSPX-' + 'a'.repeat(27),
+    'GOCSPX-' + 'a'.repeat(29),
+    'prefix_' + token,
+    token + '_suffix',
+    'GOCSPX-' + 'a'.repeat(100_000),
+  ]) {
+    assert.deepEqual(inspect(ordinary).secrets, [], ordinary.slice(0, 80));
+  }
 });

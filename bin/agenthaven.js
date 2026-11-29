@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const fs = require('node:fs');
 const path = require('node:path');
 const { Store, defaultDataDir } = require('../src/store');
 
@@ -65,7 +66,7 @@ Usage:
   agenthaven hook <event> [--agent name]                     editor hook: session-start, pre-tool-use or stop (JSON on stdin)
   agenthaven connect      [client ...] [--list] [--off client]  connect every installed agent app (Claude Desktop,
                                                              Claude Code, Cursor, VS Code, Windsurf, Gemini CLI,
-                                                             Codex, LM Studio), or only the ones named
+                                                             Codex, LM Studio, Zed), or only the ones named
   agenthaven config       [--agent name] [--workspace name]  print an MCP client config snippet
   agenthaven link <folder> [--workspace name]                share the board as WORKBOARD.md + LOGBOOK.md in a folder,
                                                              so agents without MCP can join by editing a file
@@ -86,6 +87,14 @@ X-AgentHaven-Agent: <name> (see examples/report_progress.py).
 
 Data is stored in ${defaultDataDir()} (override with AGENTHAVEN_HOME).`;
 
+// `agenthaven <command> --help` (or -h) prints the usage and stops, before the
+// command reads or writes anything: people ask for help to learn what a command
+// does before they run it (#179). `hook` is left alone, as above.
+if (cmd !== 'hook' && (has('help') || args.includes('-h'))) {
+  console.log(HELP);
+  process.exit(0);
+}
+
 const store = () => new Store({ workspace });
 const linkedDir = (s) => s.getSettings().workboardDir || fail(`workspace "${workspace}" is not linked to a folder; run: agenthaven link <folder>`);
 // `status` and `board` only read the board. Without this check a misspelled
@@ -95,6 +104,38 @@ const linkedDir = (s) => s.getSettings().workboardDir || fail(`workspace "${work
 const requireKnownWorkspace = (name) => {
   const known = Store.listWorkspaces(defaultDataDir());
   if (!known.includes(name)) fail(`no workspace named "${name}"; existing workspaces: ${known.join(', ')}`);
+};
+
+// The commands people type, for the "Did you mean" hint on a typo. Keep it in
+// step with the switch below; `run-checks` is internal and left out (#209).
+const COMMANDS = ['serve', 'mcp', 'tools', 'connect', 'config', 'link', 'unlink', 'sync', 'instructions',
+  'board', 'status', 'repo', 'checks', 'radar', 'dream', 'hook', 'version', 'help'];
+// Edit distance where swapping two neighbouring letters counts as one edit, so
+// `stauts` is one edit from `status`.
+const editDistance = (a, b) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+};
+// The closest command, if it is close enough: one edit for short words, two
+// for longer ones, so `banana` or `xyz` get no suggestion.
+const closestCommand = (typed) => {
+  const word = typed.toLowerCase();
+  const limit = word.length <= 4 ? 1 : 2;
+  let best = null;
+  let bestDistance = limit + 1;
+  for (const name of COMMANDS) {
+    const distance = editDistance(word, name);
+    if (distance < bestDistance) { best = name; bestDistance = distance; }
+  }
+  return best;
 };
 
 switch (cmd) {
@@ -149,10 +190,12 @@ switch (cmd) {
     }
     if (has('list')) { list(); break; }
     if (off) {
+      const all = connect.clients();
+      if (!all[off]) fail(`unknown client "${off}"; use one of: ${Object.keys(all).join(', ')}`);
       const c = connect.uninstall(off);
       const prefs = connect.loadPrefs(defaultDataDir());
       connect.savePrefs(defaultDataDir(), { ...prefs, off: [...prefs.off, off] });
-      console.log(`Disconnected ${c.label} (${c.file}).`);
+      console.log(c.removed ? `Disconnected ${c.label} (${c.file}).` : `${c.label} was not connected (${c.file}); auto-connect will leave it off.`);
       break;
     }
     let results;
@@ -186,15 +229,24 @@ switch (cmd) {
     const wb = require('../src/workboard');
     const s = store();
     const abs = path.resolve(dir);
+    const st = fs.statSync(abs, { throwIfNoEntry: false });
+    if (st && !st.isDirectory()) fail(`not a folder: ${abs}`);
     s.setSettings({ workboardDir: abs, workboardResults: [] });
     const r = wb.syncOnce(s, abs);
     console.log(`Linked workspace "${workspace}" to ${r.file}\nKeep "agenthaven serve" or the desktop app running to sync automatically, or run "agenthaven sync --watch".\n\nAdd this to AGENTS.md / CLAUDE.md / GEMINI.md so every agent knows:\n\n${wb.agentInstructions(abs)}`);
     break;
   }
-  case 'unlink':
-    store().setSettings({ workboardDir: null });
+  case 'unlink': {
+    requireKnownWorkspace(workspace);
+    const s = store();
+    if (!s.getSettings().workboardDir) {
+      console.log(`Workspace "${workspace}" is not linked to a folder.`);
+      break;
+    }
+    s.setSettings({ workboardDir: null });
     console.log(`Workspace "${workspace}" is no longer shared as files.`);
     break;
+  }
   case 'sync': {
     const wb = require('../src/workboard');
     const s = store();
@@ -266,6 +318,7 @@ switch (cmd) {
   case 'dream': {
     const dreams = require('../src/dream');
     if (has('prompt')) { console.log(dreams.CLAUDE_DREAMER); break; }
+    requireKnownWorkspace(workspace);
     const d = dreams.dream(store());
     console.log(d.summary);
     for (const p of d.proposals) console.log(`- [${p.status}] ${p.kind}: ${p.title}`);
@@ -282,8 +335,10 @@ switch (cmd) {
   case 'help': case '--help': case '-h':
     console.log(HELP);
     break;
-  default:
-    console.error(`Unknown command "${cmd}".\n`);
-    console.error(HELP);
+  default: {
+    const suggestion = closestCommand(cmd);
+    console.error(`Unknown command "${cmd}".${suggestion ? ` Did you mean "${suggestion}"?` : ''}`);
+    console.error('Run "agenthaven --help" for all commands.');
     process.exit(1);
+  }
 }

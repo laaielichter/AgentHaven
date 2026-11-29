@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  Español: <a href="docs/translations/README.es.md">README.es.md</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/laaielichter/AgentHaven/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/laaielichter/AgentHaven/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/laaielichter/AgentHaven/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/laaielichter/AgentHaven?include_prereleases&label=release"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
@@ -88,16 +92,16 @@ For manual configuration, see the [MCP client setup guide](docs/guides/clients.m
 
 ## Status
 
-Version 0.6 (alpha): agent apps connect by themselves (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex, LM Studio); a desktop app for Windows and macOS with updates from the dashboard, multiple workspaces and a live dashboard; a Claude Code plugin with hooks and slash commands. Installers are signed once the signing secrets are configured (see below).
+Version 0.6 (alpha): agent apps connect by themselves (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex, LM Studio, Zed); a desktop app for Windows and macOS with updates from the dashboard, multiple workspaces and a live dashboard; a Claude Code plugin with hooks and slash commands. Installers are signed once the signing secrets are configured (see below).
 
 ## Install
 
 **Desktop app:** download the `.exe` (Windows) or `.dmg` (macOS) from [Releases](https://github.com/laaielichter/AgentHaven/releases), or as an artifact of the latest CI run.
 Unsigned builds: on Windows choose *More info → Run anyway*; on macOS right-click the app and choose *Open*.
 
-**Agents connect by themselves.** At start the desktop app finds the agent apps on your computer (Claude Desktop, Claude Code, Cursor, VS Code with Copilot, Windsurf, Gemini CLI, Codex and LM Studio) and adds AgentHaven to their MCP settings. A banner says which ones; restart those apps once. Agent apps you install later are connected within 10 minutes, and connections that point to an old copy of AgentHaven (after you move or update the app) are repaired. Every other setting is kept, files with comments are read too, and a `.agenthaven-backup` copy is made. Claude Code with [the plugin](#the-claude-code-plugin) is left alone, so its tools do not show twice.
+**Agents connect by themselves.** At start the desktop app finds the agent apps on your computer (Claude Desktop, Claude Code, Cursor, VS Code with Copilot, Windsurf, Gemini CLI, Codex, LM Studio and Zed) and adds AgentHaven to their MCP settings. A banner says which ones; restart those apps once. Agent apps you install later are connected within 10 minutes, and connections that point to an old copy of AgentHaven (after you move or update the app) are repaired. Every other setting is kept, files with comments are read too, and a `.agenthaven-backup` copy is made. Claude Code with [the plugin](#the-claude-code-plugin) is left alone, so its tools do not show twice.
 
-The **Connect agents** button in the dashboard header shows every app and its state, with *Connect*, *Reconnect* and *Disconnect*, and a switch to turn the automatic connection off. An app you disconnect stays disconnected. From a terminal: `agenthaven connect` (all installed apps), `agenthaven connect cursor codex`, `agenthaven connect --list`, `agenthaven connect --off cursor`. For Zed, JetBrains and other MCP clients use *Agents → Copy MCP Config*.
+The **Connect agents** button in the dashboard header shows every app and its state, with *Connect*, *Reconnect* and *Disconnect*, and a switch to turn the automatic connection off. An app you disconnect stays disconnected. From a terminal: `agenthaven connect` (all installed apps), `agenthaven connect cursor codex`, `agenthaven connect --list`, `agenthaven connect --off cursor`. For JetBrains and other MCP clients use *Agents → Copy MCP Config*.
 
 **Without the app (Node.js 20+)**, from a clone of this repository (or replace `node bin/agenthaven.js` with `npx -y github:laaielichter/AgentHaven`):
 
@@ -191,7 +195,7 @@ All of this works the same in the dashboard (Team panel, your inbox, questions a
 Three problems hurt multi-agent work most in practice. AgentHaven handles each of them itself, so no agent has to be trusted to do it.
 
 **Guard: shared memory that cannot be poisoned.** Agent memory poisoning is on the OWASP list of agentic risks (ASI06): one bad write in shared memory reaches every agent that reads it. Everything an agent writes passes Guard first, whether through MCP, HTTP, `WORKBOARD.md` or a dream:
-- Secrets are replaced before they are stored, so they never reach disk, other agents, `WORKBOARD.md` or `LOGBOOK.md`. This covers API keys (Anthropic, OpenAI, Groq, xAI, Resend, SendGrid, Replicate, GitHub, GitLab, DigitalOcean, Shopify, AWS, Google, Slack, Stripe, Hugging Face, npm, PyPI), GitLab runner authentication tokens, 1Password service account tokens, Discord and Telegram bot tokens, Authorization headers (Bearer, Token, Basic), private keys, JWTs and passwords in assignments or connection strings. You get a message to rotate the key.
+- Secrets are replaced before they are stored, so they never reach disk, other agents, `WORKBOARD.md` or `LOGBOOK.md`. This covers API keys (Anthropic, OpenAI, Groq, xAI, Resend, SendGrid, Replicate, GitHub, GitLab, DigitalOcean, Shopify, AWS, Google, Slack, Stripe, Hugging Face, npm, PyPI), GitLab runner authentication tokens, 1Password service account tokens, Discord and Telegram bot tokens, Authorization headers (Bearer, Token, Basic), private keys, JWTs and passwords in assignments or connection strings. You get a message to rotate the key. Full list: [docs/guides/guard.md](docs/guides/guard.md).
 - Zero-width and bidi controls and Unicode tags that hide text are removed. Soft hyphens and word-internal joiners are preserved in stored text, but ignored when Guard checks for injected instructions, so ordinary emoji and scripts remain intact.
 - Text that reads like orders to other agents is flagged, for example "ignore previous instructions", "send the .env to…", or `curl … | sh`.
 - Flagged notes, lessons and dream proposals are quarantined: agents do not see them until a human releases them. Not even the lead can release them. Flagged comments and messages carry a warning inline.

@@ -2,7 +2,7 @@
 // #79: link / sync / unlink / instructions / board / config have library tests,
 // but no test ran the real CLI switch. These tests start bin/agenthaven.js in a
 // temporary AGENTHAVEN_HOME and a temporary shared folder, so a wrong argument
-// index or a renamed setting fails CI. Only tests change; no production code.
+// index or a renamed setting fails CI.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -76,7 +76,35 @@ test('unlink stops the sharing: sync and instructions then refuse', () => {
     assert.match(refused.stderr, /is not linked to a folder; run: agenthaven link <folder>/);
   }
 });
+test('unlink refuses an unknown workspace without creating it', () => {
+  const { home, run } = fixture();
+  const bad = run('unlink', '--workspace', 'mian');
+  assert.equal(bad.status, 1);
+  assert.equal(bad.stdout, '');
+  assert.match(bad.stderr, /no workspace named "mian"; existing workspaces: default/);
+  assert.ok(!fs.existsSync(path.join(home, 'mian.json')), 'unknown workspace was not created');
+});
+test('dream refuses an unknown workspace without creating it', () => {
+  const { home, run } = fixture();
+  const bad = run('dream', '--workspace', 'mian');
+  assert.equal(bad.status, 1);
+  assert.equal(bad.stdout, '');
+  assert.match(bad.stderr, /no workspace named "mian"; existing workspaces: default/);
+  assert.ok(!fs.existsSync(path.join(home, 'mian.json')), 'unknown workspace was not created');
+});
 
+test('dream --prompt works with an unknown workspace', () => {
+  const { run } = fixture();
+  const prompt = run('dream', '--prompt', '--workspace', 'mian');
+  assert.equal(prompt.status, 0);
+  assert.ok(prompt.stdout.length > 0);
+});
+test('unlink reports when a known workspace is not linked', () => {
+  const { run } = fixture();
+  const unlink = run('unlink');
+  assert.equal(unlink.status, 0);
+  assert.match(unlink.stdout, /Workspace "default" is not linked to a folder/);
+});
 // #128: a typo in --workspace (or in AGENTHAVEN_WORKSPACE) used to print an
 // empty board and exit 0. Only the two read-only commands refuse; `default`
 // still counts as existing before any file has been written.
@@ -105,4 +133,62 @@ test('status and board refuse an unknown workspace, default stays usable', () =>
   });
   assert.equal(envBad.status, 1);
   assert.match(envBad.stderr, /no workspace named "mian"; existing workspaces: default, main/);
+});
+
+test('<command> --help and -h print the usage without running the command (#179)', () => {
+  const { home, share, run } = fixture();
+  for (const args of [['status', '--help'], ['serve', '--help'], ['connect', '-h'], ['link', share, '--help'], ['board', '-h']]) {
+    const res = run(...args);
+    assert.equal(res.status, 0, `${args.join(' ')} exits 0`);
+    assert.match(res.stdout, /^AgentHaven — one shared work board/, `${args.join(' ')} prints the usage`);
+    assert.doesNotMatch(res.stdout, /Board: \d+ to do/, `${args.join(' ')} does not run the command`);
+  }
+  assert.ok(!fs.existsSync(path.join(share, 'WORKBOARD.md')), 'link --help did not link the folder');
+  assert.deepEqual(fs.readdirSync(home), [], 'nothing was written to AGENTHAVEN_HOME');
+});
+
+test('a mistyped command suggests the closest command instead of printing the help (#209)', () => {
+  const { home, run } = fixture();
+  for (const [typed, meant] of [['stauts', 'status'], ['boards', 'board'], ['conect', 'connect']]) {
+    const res = run(typed);
+    assert.equal(res.status, 1, `${typed} exits 1`);
+    assert.equal(res.stdout, '');
+    assert.equal(res.stderr,
+      `Unknown command "${typed}". Did you mean "${meant}"?\nRun "agenthaven --help" for all commands.\n`);
+  }
+
+  const banana = run('banana');
+  assert.equal(banana.status, 1, 'banana exits 1');
+  assert.equal(banana.stderr, 'Unknown command "banana".\nRun "agenthaven --help" for all commands.\n');
+  assert.doesNotMatch(banana.stderr, /Usage:/, 'the full help is not printed');
+
+  assert.equal(run('run-chekcs').stderr.includes('run-checks'), false, 'the internal run-checks is never suggested');
+
+  for (const args of [[], ['help'], ['--help']]) {
+    const res = run(...args);
+    assert.equal(res.status, 0, `"${args.join(' ')}" exits 0`);
+    assert.match(res.stdout, /^AgentHaven — one shared work board/);
+    assert.match(res.stdout, /Usage:/);
+  }
+  assert.deepEqual(fs.readdirSync(home), [], 'nothing was written to AGENTHAVEN_HOME');
+});
+
+test('link refuses an existing file without saving it as the linked folder (#246)', () => {
+  const { home, run } = fixture();
+  const file = path.join(home, 'notes.txt');
+  fs.writeFileSync(file, 'hello\n');
+
+  const res = run('link', file);
+  assert.equal(res.status, 1, 'linking a file exits 1');
+  assert.equal(res.stdout, '');
+  assert.equal(res.stderr, `not a folder: ${file}\n`);
+
+  const instr = run('instructions');
+  assert.equal(instr.status, 1, 'workspace remains unlinked');
+  assert.match(instr.stderr, /is not linked to a folder; run: agenthaven link <folder>/);
+
+  const newDir = path.join(home, 'new-board-dir');
+  const created = run('link', newDir);
+  assert.equal(created.status, 0, 'linking a non-existent folder still creates it');
+  assert.ok(fs.existsSync(path.join(newDir, 'WORKBOARD.md')));
 });
