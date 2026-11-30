@@ -35,6 +35,18 @@ test('link writes the workboard files and refuses a missing folder', () => {
   assert.ok(fs.existsSync(path.join(share, 'LOGBOOK.md')), 'LOGBOOK.md was created');
 });
 
+test('link refuses a folder already shared by another workspace (#269)', () => {
+  const { share, run } = fixture();
+  assert.equal(run('link', share).status, 0, 'first link succeeds');
+  // Same folder cannot be taken by another workspace.
+  const takeover = run('link', share, '--workspace', 'main');
+  assert.equal(takeover.status, 1, 'second link fails');
+  assert.match(takeover.stderr, /already shared by workspace/);
+  assert.match(takeover.stderr, /run "agenthaven unlink --workspace/);
+  // The original workspace still owns it.
+  assert.equal(run('sync').status, 0, 'original workspace still works');
+});
+
 test('sync applies an Inbox line; board, instructions and config print their answers', () => {
   const { share, run } = fixture();
   assert.equal(run('link', share).status, 0);

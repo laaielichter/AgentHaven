@@ -231,6 +231,15 @@ switch (cmd) {
     const abs = path.resolve(dir);
     const st = fs.statSync(abs, { throwIfNoEntry: false });
     if (st && !st.isDirectory()) fail(`not a folder: ${abs}`);
+    // Refuse to take over a folder already shared by another workspace.
+    const dataDir = defaultDataDir();
+    for (const name of Store.listWorkspaces(dataDir)) {
+      if (name === workspace) continue;
+      const other = new Store({ dataDir, workspace: name });
+      if (other.getSettings().workboardDir === abs) {
+        fail(`folder ${abs} is already shared by workspace "${name}"; run "agenthaven unlink --workspace ${name}" first`);
+      }
+    }
     s.setSettings({ workboardDir: abs, workboardResults: [] });
     const r = wb.syncOnce(s, abs);
     console.log(`Linked workspace "${workspace}" to ${r.file}\nKeep "agenthaven serve" or the desktop app running to sync automatically, or run "agenthaven sync --watch".\n\nAdd this to AGENTS.md / CLAUDE.md / GEMINI.md so every agent knows:\n\n${wb.agentInstructions(abs)}`);
