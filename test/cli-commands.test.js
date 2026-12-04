@@ -93,6 +93,18 @@ test('dream refuses an unknown workspace without creating it', () => {
   assert.ok(!fs.existsSync(path.join(home, 'mian.json')), 'unknown workspace was not created');
 });
 
+test('checks refuses an unknown workspace without creating it', () => {
+  const { home, run } = fixture();
+  const list = run('checks', '--workspace', 'mian');
+  assert.equal(list.status, 1);
+  assert.equal(list.stdout, '');
+  assert.match(list.stderr, /no workspace named "mian"; existing workspaces: default/);
+  const save = run('checks', 'npm test', '--workspace', 'mian');
+  assert.equal(save.status, 1);
+  assert.match(save.stderr, /no workspace named "mian"/);
+  assert.ok(!fs.existsSync(path.join(home, 'mian.json')), 'unknown workspace was not created');
+});
+
 test('dream --prompt works with an unknown workspace', () => {
   const { run } = fixture();
   const prompt = run('dream', '--prompt', '--workspace', 'mian');
