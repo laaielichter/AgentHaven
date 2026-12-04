@@ -180,6 +180,15 @@ function createServer({ store, dataDir, human = 'you', onError = () => {}, dream
     ['POST', /^\/api\/workboard$/, (q, b, a) => {
       if (typeof b.dir !== 'string' || !path.isAbsolute(b.dir)) throw Object.assign(new Error('dir must be an absolute folder path'), { code: 'INVALID' });
       const dir = path.resolve(b.dir);
+      // One folder is one shared board. A second workspace linking the same
+      // folder would rewrite WORKBOARD.md for everyone already using it (#279).
+      for (const name of Store.listWorkspaces(dataDir)) {
+        if (name === a.s.workspace) continue;
+        const otherDir = new Store({ dataDir, workspace: name }).getSettings().workboardDir;
+        if (otherDir && path.resolve(otherDir) === dir) {
+          throw Object.assign(new Error(`folder ${dir} is already shared by workspace "${name}"; unlink that workspace first`), { code: 'CONFLICT' });
+        }
+      }
       fs.mkdirSync(dir, { recursive: true });
       a.s.setSettings({ workboardDir: dir, workboardResults: [] }, a.actor);
       workboard.syncOnce(a.s, dir);

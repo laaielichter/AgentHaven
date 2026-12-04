@@ -343,6 +343,27 @@ test('HTTP: linking a folder shares the board as files', async () => {
   }
 });
 
+test('HTTP: linking a folder already shared by another workspace is a conflict', async () => {
+  const s = tmpStore();
+  const dir = tmpDir('ah-link-taken-');
+  const other = new Store({ dataDir: s.dataDir, workspace: 'other' });
+  other.setSettings({ workboardDir: dir });
+  const { server, url } = await start({ store: s });
+  try {
+    const res = await fetch(`${url}api/workboard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dir }),
+    });
+    assert.equal(res.status, 409);
+    assert.match((await res.json()).error, /already shared by workspace "other"/);
+    assert.notEqual(s.getSettings().workboardDir, dir);
+    assert.equal(other.getSettings().workboardDir, dir);
+  } finally {
+    server.close();
+  }
+});
+
 test('connect: Gemini CLI (JSON) and Codex (TOML) keep their other settings', () => {
   const connect = require('../src/connect');
   const home = tmpDir('ah-home-');
