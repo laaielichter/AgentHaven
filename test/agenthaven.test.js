@@ -227,9 +227,10 @@ test('CLI accepts --name=value and refuses unknown flags and missing values', ()
   const env = { ...process.env, AGENTHAVEN_HOME: home, AGENTHAVEN_WORKSPACE: 'default' };
   const run = (...args) => spawnSync(process.execPath, [cli, 'checks', ...args], { cwd: home, encoding: 'utf8', env });
 
+  new Store({ dataDir: home, workspace: 'demo' }).setGoal({ actor: 'you', text: 'demo' });
   const configured = run('npm test', '--workspace=demo');
   assert.equal(configured.status, 0);
-  assert.equal(fs.existsSync(path.join(home, 'demo.json')), true);
+  assert.deepEqual(new Store({ dataDir: home, workspace: 'demo' }).getSettings().checks.map((c) => c.command), ['npm test']);
   assert.equal(fs.existsSync(path.join(home, 'default.json')), false);
 
   const spaced = run('npm run lint', '--workspace', 'demo');

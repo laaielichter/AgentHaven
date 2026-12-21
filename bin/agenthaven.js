@@ -345,6 +345,7 @@ switch (cmd) {
     const clear = has('clear');
     if (clear && args.length !== (flag('workspace') ? 3 : 1)) fail('usage: agenthaven checks --clear [--workspace name]');
     const { settingsOf, setChecks } = require('../src/checks');
+    requireKnownWorkspace(workspace);
     const s = store();
     const list = positional.map((command, i) => ({ name: positional.length > 1 ? `check ${i + 1}` : 'checks', command }));
     const { checks } = clear || list.length ? setChecks(s, { actor: 'you', checks: list }) : settingsOf(s);
