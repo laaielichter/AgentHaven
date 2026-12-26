@@ -5,7 +5,7 @@
 // Windsurf, Zed, local model runners, ...
 const readline = require('node:readline');
 const crypto = require('node:crypto');
-const { Store, STATUSES, AGENT_KINDS } = require('./store');
+const { Store, ValidationError, STATUSES, AGENT_KINDS } = require('./store');
 const dreams = require('./dream');
 const checks = require('./checks');
 const gitx = require('./git');
@@ -39,9 +39,12 @@ const TOOLS = [
   { name: 'inbox', description: 'Everything that needs you: messages and @mentions, questions you can answer, answers to your questions, reviews assigned to you, escalations (lead and humans) and comments on your tasks. Check it at the start, between steps and before you stop.',
     inputSchema: { type: 'object', properties: { markRead: { type: 'boolean', description: 'Mark messages as read (default true)' } } },
     run: (s, a, actor) => s.inbox({ actor, markRead: a.markRead !== false }) },
-  { name: 'get_context', description: 'Everything you need to pick up a task cold: the task, the goal, parent and subtasks, what its dependencies delivered (handoffs, verification), open questions, recent comments, related notes, lessons, nearby file claims and who online can help.',
-    inputSchema: { type: 'object', properties: id, required: ['id'] },
-    run: (s, a, actor) => { const c = s.getContext(a.id, { actor }); return { ...c, lessons: dreams.lessonsFor(s, c.task, { agent: actor }) }; } },
+  { name: 'get_context', description: 'Set resume=true for a compact agenthaven.resume/v1 handoff snapshot. Default: the task, the goal, parent and subtasks, what its dependencies delivered (handoffs, verification), open questions, recent comments, related notes, lessons, nearby file claims and who online can help.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { ...id, resume: { type: 'boolean' } }, required: ['id'] },
+    run: (s, a, actor) => {
+      if (a.resume !== undefined && typeof a.resume !== 'boolean') throw new ValidationError('resume must be boolean');
+      if (a.resume) return s.resumePacket(a.id);
+      const c = s.getContext(a.id, { actor }); return { ...c, lessons: dreams.lessonsFor(s, c.task, { agent: actor }) }; } },
   { name: 'ask_question', description: 'Ask instead of guessing when something is unclear. If you hold the task, it waits (blocked, claim paused) until someone answers. to: an agent, "skill:<name>", "humans" or "anyone".',
     inputSchema: { type: 'object', properties: { ...id, question: { type: 'string' }, to: str('Who should answer (default "anyone")') }, required: ['id', 'question'] },
     run: (s, a, actor) => s.askQuestion(a.id, { actor, to: a.to || 'anyone', question: a.question }) },
