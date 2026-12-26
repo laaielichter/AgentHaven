@@ -821,6 +821,57 @@ class Store {
       subtasks: data.tasks.filter((t) => t.parent === task.id).map((t) => ({ id: t.id, title: t.title, status: t.status, assignee: t.assignee })) };
   }
 
+  // Portable, read-only snapshot. Never infer changed paths from reserved scope
+  // or treat a worker's verification text as a successful receipt.
+  resumePacket(id) {
+    const data = this.fresh();
+    const t = Store.findTask(data, id);
+    const omitted = [];
+    const clip = (field, text, n = 500) => {
+      if (!text || text.length <= n) return text || null;
+      omitted.push(field);
+      return text.slice(0, n);
+    };
+    const first = (field, list, n) => {
+      if (list.length > n) omitted.push(field);
+      return list.slice(0, n);
+    };
+    const receipt = t.submittedSha ? t.receipts?.filter(r => r.sha === t.submittedSha).at(-1) : null;
+    const manual = t.handoffs.findLast(h => !h.auto);
+    const last = t.handoffs.at(-1);
+    const open = t.criteria.filter(c => !c.done);
+    const questions = t.questions.filter(q => !q.answer);
+    const titleKey = title => title.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
+    const key = titleKey(t.title);
+    const possibleDuplicates = [];
+    for (const other of data.tasks) {
+      if (other.id === id || other.status === 'done' || titleKey(other.title) !== key) continue;
+      if (t.files.length && other.files.length && !t.files.some(f => other.files.some(g => overlaps(f, g)))) continue;
+      possibleDuplicates.push(other.id);
+      if (possibleDuplicates.length > 5) break;
+    }
+    const byId = new Map(data.tasks.map(d => [d.id, d]));
+    return {
+      format: 'agenthaven.resume/v1', workspace: this.workspace, id, version: t.version,
+      title: t.title, status: t.status, assignee: t.assignee, leaseUntil: t.leaseUntil || null,
+      goal: data.settings.goal?.text || null, doneWhen: data.settings.goal?.doneWhen || null,
+      objective: clip('objective', t.description, 1000),
+      progress: t.progress ?? null, progressNote: t.progressNote || null,
+      lastTransfer: last ? { at: last.at, from: last.from, to: last.to, automatic: !!last.auto } : null,
+      lastManual: manual ? { at: manual.at, from: manual.from, summary: clip('summary', manual.summary),
+        nextSteps: clip('nextSteps', manual.nextSteps) } : null,
+      scope: first('scope', t.files, 12), skills: t.skills, budget: t.budget || null, usage: t.usage,
+      blockedReason: clip('blockedReason', t.blockedReason), reviewRequired: !!t.review,
+      criteriaDone: t.criteria.length - open.length, openCriteria: first('openCriteria', open, 8).map(c => c.text),
+      openQuestions: first('openQuestions', questions, 5).map(q => clip('question', q.text)),
+      dependencies: t.dependsOn.map(dep => ({ id: dep, status: byId.get(dep)?.status || 'unknown' })),
+      possibleDuplicates: first('possibleDuplicates', possibleDuplicates, 5),
+      reportedVerification: clip('reportedVerification', t.verification),
+      submittedSha: t.submittedSha || null, receiptStatus: receipt?.status || null,
+      omitted: [...new Set(omitted)]
+    };
+  }
+
   // Everything an agent needs to pick a task up cold, in one call: no lost context at handoffs.
   getContext(id, { actor } = {}) {
     const data = this.fresh();
@@ -1027,19 +1078,36 @@ class Store {
       const task = Store.findTask(data, id);
       if (task.assignee && task.assignee !== actor && !Store.isAuthority(data, actor)) throw new ConflictError(`only ${task.assignee} can hand off this task`, task);
       if (target?.startsWith('skill:')) {
-        // Hand to whoever has the skill: the least busy agent online, else back on the board with that skill.
-        const skill = target.slice(6).toLowerCase();
+        const skill = requireText(target.slice(6), 'skill', 94).toLowerCase();
+        if (!task.skills.includes(skill)) {
+          if (task.skills.length >= LIMITS.skills) throw new ValidationError('too many required skills');
+          task.skills.push(skill);
+        }
         const t0 = this.now();
-        const load = (n) => data.tasks.filter((t) => t.assignee === n && ACTIVE.includes(t.status)).length;
-        const pick = Object.values(data.agents).filter((a) => a.name !== actor && (a.skills || []).includes(skill) && t0 - Date.parse(a.lastSeen || 0) < ONLINE_MS)
-          .sort((a, b) => load(a.name) - load(b.name))[0];
-        if (!task.skills.includes(skill)) task.skills.push(skill);
-        target = pick ? pick.name : null;
+        const load = new Map();
+        for (const t of data.tasks) {
+          if (t.assignee && ACTIVE.includes(t.status)) load.set(t.assignee, (load.get(t.assignee) || 0) + 1);
+        }
+        const candidates = Object.values(data.agents).filter(a => a.name !== actor
+          && task.skills.every(s => a.skills?.includes(s)) && t0 - Date.parse(a.lastSeen || 0) < ONLINE_MS)
+          .sort((a, b) => (load.get(a.name) || 0) - (load.get(b.name) || 0));
+        target = null;
+        for (const candidate of candidates) {
+          try { Store.assertFilesFree(data, id, candidate.name, task.files); }
+          catch (err) { if (err instanceof ConflictError) continue; throw err; }
+          target = candidate.name;
+          break;
+        }
       }
       // A task blocked for its budget can go back to the board, still blocked, but not on to another agent.
       const overBudget = task.status === 'blocked' && Store.overBudget(task) && !Store.isAuthority(data, actor);
       if (overBudget && target) throw new ConflictError(`Budget exceeded: ${Store.overBudget(task)}. Only a human or the lead raises the budget or stops the task; hand it back to the board without "to" to let go of it.`, task);
-      if (target) Store.assertFilesFree(data, id, target, task.files);
+      if (task.status === 'done') throw new ConflictError('task is already done', task);
+      if (target) {
+        if (Store.depsOpen(data, task).length) throw new ConflictError('waiting on dependencies', task);
+        if (data.tasks.some(t => t.parent === id && t.status !== 'done')) throw new ConflictError('task is split into subtasks', task);
+        Store.assertFilesFree(data, id, target, task.files);
+      }
       // Ping-pong: handing a task straight back to the agent who just handed it to you.
       const last = task.handoffs[task.handoffs.length - 1];
       if (target && last && last.to === actor && last.from === target) {
