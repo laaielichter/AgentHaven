@@ -14,6 +14,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 
 const STATUSES = ['todo', 'doing', 'blocked', 'review', 'done'];
+const { schedule } = require('./schedule');
 const ACTIVE = ['doing', 'blocked', 'review'];
 const AGENT_KINDS = ['llm', 'human', 'neural-network', 'script', 'other'];
 const WORKSPACE_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -566,8 +567,8 @@ class Store {
   }
 
   // Throws when another agent is actively working on any of these files.
-  static assertFilesFree(data, taskId, actor, files) {
-    for (const other of data.tasks) {
+  static assertFilesFree(data, taskId, actor, files, holders = data.tasks) {
+    for (const other of holders) {
       if (other.id === taskId || !ACTIVE.includes(other.status) || !other.assignee || other.assignee === actor) continue;
       const hit = files.find((f) => other.files.some((g) => overlaps(f, g)));
       if (hit) throw new ConflictError(`${hit} is being worked on by ${other.assignee} in "${other.title}" (${other.id})`, other);
@@ -978,13 +979,13 @@ class Store {
   }
 
   // Why a task cannot be picked up by `actor` right now, or null when it can.
-  static blocker(data, task, actor, skills) {
+  static blocker(data, task, actor, skills, index = schedule(data.tasks, ACTIVE)) {
     if (task.status !== 'todo' || task.assignee) return 'not open';
-    if (data.tasks.some((t) => t.parent === task.id && t.status !== 'done')) return 'split into subtasks: work on those';
-    const open = Store.depsOpen(data, task);
+    if (index.children.has(task.id)) return 'split into subtasks: work on those';
+    const open = index.dependencies(task);
     if (open.length) return `waits on ${open.length} task(s)`;
     if (task.skills.some((s) => !skills.includes(s))) return `needs skills ${task.skills.join(', ')}`;
-    try { Store.assertFilesFree(data, task.id, actor, task.files); } catch (err) { return err.message; }
+    try { Store.assertFilesFree(data, task.id, actor, task.files, index.holders); } catch (err) { return err.message; }
     return null;
   }
 
@@ -999,13 +1000,13 @@ class Store {
     const pick = (data) => {
       const own = skills !== undefined ? normWords(skills, LIMITS.skills) : data.agents[actor]?.skills || [];
       const mine = data.tasks.find((t) => t.assignee === actor && t.status === 'doing');
-      const open = data.tasks.filter((t) => t.status === 'todo' && !t.assignee)
-        .sort((a, b) => a.priority - b.priority || Date.parse(a.createdAt) - Date.parse(b.createdAt));
+      const index = schedule(data.tasks, ACTIVE);
+      const open = data.tasks.filter((t) => t.status === 'todo' && !t.assignee).sort(index.order);
       const reasons = [];
       for (const t of open) {
-        const why = Store.blocker(data, t, actor, own);
-        if (!why) return { task: t, alreadyDoing: mine ? mine.id : null, skipped: reasons.slice(0, 20), unread: Store.unread(data, actor) };
-        reasons.push(`${t.id}: ${why}`);
+        const why = Store.blocker(data, t, actor, own, index);
+        if (!why) return { task: t, chainLength: index.rank(t) || null, alreadyDoing: mine ? mine.id : null, skipped: reasons.slice(0, 20), unread: Store.unread(data, actor) };
+        if (reasons.length < 20) reasons.push(`${t.id}: ${why}`);
       }
       const reviewable = data.tasks.filter((t) => t.status === 'review' && t.assignee !== actor).map((t) => ({ id: t.id, title: t.title, by: t.assignee }));
       return { task: null, alreadyDoing: mine ? mine.id : null, skipped: reasons.slice(0, 20), reviewable, unread: Store.unread(data, actor), goalComplete: data.tasks.length > 0 && data.tasks.every((t) => t.status === 'done'),
@@ -1357,7 +1358,7 @@ class Store {
     const t0 = this.now();
     const online = Object.values(data.agents).filter((a) => t0 - Date.parse(a.lastSeen || 0) < ONLINE_MS).length;
     const complete = data.tasks.length > 0 && counts.done === data.tasks.length;
-    return { counts, total: data.tasks.length, usage: { tokens, costUsd: Math.round(costUsd * 100) / 100 }, agents: Object.keys(data.agents).length, online, seq: data.seq,
+    return { dependencyChain: schedule(data.tasks, ACTIVE).summary, counts, total: data.tasks.length, usage: { tokens, costUsd: Math.round(costUsd * 100) / 100 }, agents: Object.keys(data.agents).length, online, seq: data.seq,
       goal: data.settings.goal || null, complete, escalated: data.tasks.filter((t) => t.escalated && t.status !== 'done').length,
       openQuestions: data.tasks.reduce((n, t) => n + t.questions.filter((q) => !q.answer).length, 0),
       lead: data.settings.lead || null, agentsOnly: Store.agentsOnly(data),

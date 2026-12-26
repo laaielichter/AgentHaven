@@ -63,7 +63,7 @@ const TOOLS = [
   { name: 'resolve_escalation', description: 'Lead or human: close an escalation after deciding what happens with the task (split it, clarify it, reassign it).',
     inputSchema: { type: 'object', properties: { ...id, note: str('What you decided') }, required: ['id'] },
     run: (s, a, actor) => s.resolveEscalation(a.id, { actor, note: a.note }) },
-  { name: 'next_task', description: 'Get the most important task you can start right now (priority, dependencies done, files free, your skills). Set claim=true to claim it in the same step. Start every session with this or list_tasks.',
+  { name: 'next_task', description: 'Get the most important task you can start right now (priority then longest open chain then age, dependencies done, files free, your skills). Set claim=true to claim it in the same step. Start every session with this or list_tasks.',
     inputSchema: { type: 'object', properties: { claim: { type: 'boolean', description: 'Claim the task immediately (recommended)' } } },
     run: (s, a, actor) => withLessons(s, s.nextTask({ actor, claim: Boolean(a.claim) }), actor) },
   { name: 'list_tasks', description: 'List tasks, one small page at a time: {tasks, total, nextCursor}. ready=true is the queue you can start from now (most important first); every open task that cannot start says why in notReady (which dependency, who holds which file, the missing skill, or split into subtasks). Rows are short; ask for more with fields (e.g. description) or get_task.',
