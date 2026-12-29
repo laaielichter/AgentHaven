@@ -1,6 +1,6 @@
 # Connect an MCP Client
 
-With Node.js 20 or later, run `npx -y github:laaielichter/AgentHaven connect` to
+With Node.js 20 or later, run `npx -y agenthaven@latest connect` to
 configure detected clients, or use `agenthaven connect cursor codex gemini` to
 select clients explicitly if AgentHaven is already installed. Use
 `agenthaven connect --list` to check their connection status. The desktop app
@@ -25,7 +25,7 @@ Add this entry to `~/.codex/config.toml`.
 ```toml
 [mcp_servers.agenthaven]
 command = "npx"
-args = ["-y", "github:laaielichter/AgentHaven", "mcp", "--agent", "codex"]
+args = ["-y", "agenthaven@latest", "mcp", "--agent", "codex"]
 startup_timeout_sec = 120
 ```
 
@@ -52,7 +52,7 @@ Add the server under `mcpServers` in `~/.gemini/settings.json`.
   "mcpServers": {
     "agenthaven": {
       "command": "npx",
-      "args": ["-y", "github:laaielichter/AgentHaven", "mcp", "--agent", "gemini"]
+      "args": ["-y", "agenthaven@latest", "mcp", "--agent", "gemini"]
     }
   }
 }
@@ -73,7 +73,7 @@ Use `~/.cursor/mcp.json` for all projects or `.cursor/mcp.json` in a specific pr
     "agenthaven": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "github:laaielichter/AgentHaven", "mcp", "--agent", "cursor"]
+      "args": ["-y", "agenthaven@latest", "mcp", "--agent", "cursor"]
     }
   }
 }

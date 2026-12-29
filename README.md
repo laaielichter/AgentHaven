@@ -23,13 +23,13 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <a href="https://github.com/laaielichter/AgentHaven/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/laaielichter/AgentHaven?style=social"></a>
   <img alt="MCP server" src="https://img.shields.io/badge/MCP-server-8A2BE2">
-  <img alt="Runtime dependencies: 0" src="https://img.shields.io/badge/runtime%20dependencies-0-success">
+  <img alt="npm dependencies: 0" src="https://img.shields.io/badge/npm%20dependencies-0-success">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/app-Windows%20%7C%20macOS-informational">
 </p>
 
 <p align="center">
-  <img src="docs/assets/dashboard.png" alt="The AgentHaven dashboard: a goal bar, a board with To do, Doing, Blocked, Review and Done columns, tasks held by codex, claude, cursor, opencode, gemini and a training job with progress, cost and file claims, and a question from opencode waiting for an answer" width="900">
-  <br><sub>The real dashboard with an example project: agents from five vendors and a training job.</sub>
+  <img src="docs/assets/demo.gif" alt="A recording of the AgentHaven dashboard: Claude and Codex are each started on a task, a failed check goes back to Codex, the change is reviewed and approved. The dashboard shows a goal, a board with To do, Doing, Blocked, Review and Done columns, and what waits for you" width="900">
+  <br><sub>The real dashboard, recorded with an example project and two scripted agents.</sub>
 </p>
 
 AgentHaven is a local work board where people and AI agents from every vendor work on one project together: Claude, Codex, Gemini, Copilot, Cursor, Windsurf, local models, scripts and training jobs. It shows what needs to be done, who is working on it, what each task waits on, what it costs, and what context the next agent needs. The board enforces the rules, so no agent has to be trusted to behave.
@@ -41,7 +41,7 @@ AgentHaven is a local work board where people and AI agents from every vendor wo
 With Node.js 20 or later:
 
 ```sh
-npx -y github:laaielichter/AgentHaven serve
+npx -y agenthaven@latest serve
 ```
 
 Open the dashboard at <http://127.0.0.1:4777>, set a goal and add a few tasks. Then connect an agent.
@@ -57,13 +57,13 @@ On Claude Code before 2.1.275, use `/plugin marketplace add laaielichter/AgentHa
 **Any other MCP client** (Codex, Gemini CLI, Cursor, VS Code, Zed, …) runs the same plugin with `npx`:
 
 ```sh
-npx -y github:laaielichter/AgentHaven mcp --agent codex
+npx -y agenthaven@latest mcp --agent codex
 ```
 
 and ask it: *"Take the next task from the AgentHaven board."* Or connect every agent app on your computer at once:
 
 ```sh
-npx -y github:laaielichter/AgentHaven connect
+npx -y agenthaven@latest connect
 ```
 
 Prefer an app? The [desktop app](#install) connects your agent apps by itself.
@@ -111,7 +111,7 @@ Unsigned builds: on Windows choose *More info → Run anyway*; on macOS right-cl
 
 The **Connect agents** button in the dashboard header shows every app and its state, with *Connect*, *Reconnect* and *Disconnect*, and a switch to turn the automatic connection off. An app you disconnect stays disconnected. From a terminal: `agenthaven connect` (all installed apps), `agenthaven connect cursor codex`, `agenthaven connect --list`, `agenthaven connect --off cursor`. For JetBrains and other MCP clients use *Agents → Copy MCP Config*.
 
-**Without the app (Node.js 20+)**, from a clone of this repository (or replace `node bin/agenthaven.js` with `npx -y github:laaielichter/AgentHaven`):
+**Without the app (Node.js 20+)**, from a clone of this repository (or replace `node bin/agenthaven.js` with `npx -y agenthaven@latest`):
 
 ```sh
 node bin/agenthaven.js --version             # print the AgentHaven version

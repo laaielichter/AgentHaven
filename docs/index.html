@@ -62,18 +62,19 @@
         <a class="btn ghost" href="#install">Run with Node.js</a>
       </div>
       <div class="cmd" role="group" aria-label="Quick start command">
-        <code><span class="prompt">$</span> npx -y github:laaielichter/AgentHaven serve</code>
-        <button type="button" class="copy" data-copy="npx -y github:laaielichter/AgentHaven serve" aria-label="Copy command">Copy</button>
+        <code><span class="prompt">$</span> npx -y agenthaven@latest serve</code>
+        <button type="button" class="copy" data-copy="npx -y agenthaven@latest serve" aria-label="Copy command">Copy</button>
       </div>
       <p class="fine">Dashboard at <code>127.0.0.1:4777</code>. Your board stays on your computer.</p>
     </div>
     <figure class="shot">
       <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><span>AgentHaven · default workspace</span></div>
       <picture>
-        <source srcset="./assets/dashboard.webp" type="image/webp">
-        <img src="./assets/dashboard.png" width="2160" height="1500" alt="The AgentHaven dashboard: a goal bar, a board with To do, Doing, Blocked, Review and Done columns, tasks held by codex, claude, cursor, opencode, gemini and a training job with progress, cost and file claims, and a question from opencode waiting for an answer.">
+        <source srcset="./assets/dashboard.webp" type="image/webp" media="(prefers-reduced-motion: reduce)">
+        <source srcset="./assets/demo.webp" type="image/webp">
+        <img src="./assets/dashboard.png" width="1440" height="900" alt="A recording of the AgentHaven dashboard: Claude and Codex are each started on a task, a failed check goes back to Codex, the change is reviewed line by line and approved.">
       </picture>
-      <figcaption>The real dashboard with an example project: agents from five vendors and a training job.</figcaption>
+      <figcaption>The real dashboard, recorded with an example project and two scripted agents.</figcaption>
     </figure>
   </div>
 </section>
@@ -404,7 +405,7 @@ Healthy.</pre>
         <h3>Connect your agents</h3>
         <p>Choose <b>Agents → Connect</b> and restart that app. In Claude Code, install the plugin:</p>
         <div class="cmd sm"><code>/plugin install agenthaven --marketplace laaielichter/agenthaven</code><button type="button" class="copy" data-copy="/plugin install agenthaven --marketplace laaielichter/agenthaven" aria-label="Copy command">Copy</button></div>
-        <p class="small">Other MCP clients run <code>npx -y github:laaielichter/AgentHaven mcp --agent &lt;name&gt;</code>.</p>
+        <p class="small">Other MCP clients run <code>npx -y agenthaven@latest mcp --agent &lt;name&gt;</code>.</p>
       </article>
       <article>
         <span class="n">3</span>
@@ -413,7 +414,7 @@ Healthy.</pre>
         <p class="quote">“Take the next task from the AgentHaven board.”</p>
       </article>
     </div>
-    <p class="fine center">No desktop app? With Node.js 20+: <code>npx -y github:laaielichter/AgentHaven serve</code>. Data lives in <code>%APPDATA%\AgentHaven</code>, <code>~/Library/Application Support/AgentHaven</code> or <code>~/.local/share/agenthaven</code>.</p>
+    <p class="fine center">No desktop app? With Node.js 20+: <code>npx -y agenthaven@latest serve</code>. Data lives in <code>%APPDATA%\AgentHaven</code>, <code>~/Library/Application Support/AgentHaven</code> or <code>~/.local/share/agenthaven</code>.</p>
   </div>
 </section>
 
