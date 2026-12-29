@@ -139,7 +139,7 @@ function drop(store, id) {
 
 function summary(data, r) {
   const t = data.tasks.find((x) => x.id === r.task);
-  const { pending, session, seen, spent, ...rest } = r;
+  const { pending, session, told, spent, ...rest } = r;
   return { ...rest, title: t?.title || r.title, branch: t?.worktree?.branch || null };
 }
 
@@ -192,7 +192,7 @@ function newRun(store, { task, agent, role, actor, ...more }) {
     const parallel = cfg.agents[agent].parallel;
     if (parallel && live.filter((r) => r.agent === agent).length >= parallel) throw new ConflictError(`${agent} already runs ${parallel} at a time, the most it may`);
     const r = { id: `run_${crypto.randomBytes(5).toString('hex')}`, task, title: t.title, agent, kind: cfg.agents[agent].kind, model: cfg.agents[agent].model || null, role, name: null, status: 'starting', why: null, by: actor, pid: null,
-      startedAt: now(), endedAt: null, turns: 0, rounds: 0, usage: { tokens: 0, costUsd: 0 }, note: null, session: null, stop: false, pending: null, seen: now(), ...more };
+      startedAt: now(), endedAt: null, turns: 0, rounds: 0, usage: { tokens: 0, costUsd: 0 }, note: null, session: null, stop: false, pending: null, told: [], ...more };
     data.runs.push(r);
     while (data.runs.length > LIMITS.runs) {
       const i = data.runs.findIndex((x) => !OPEN.includes(x.status));
@@ -331,7 +331,7 @@ function tell(store, id, { actor, text } = {}) {
 }
 
 // Continues a run that is not live with new input, in the same conversation.
-function resume(store, id, text, { fresh = false } = {}) {
+function resume(store, id, text, { fresh = false, told = null } = {}) {
   const cfg = settingsOf(store);
   const run = change(store, id, (r, data) => {
     if (LIVE.includes(r.status)) throw new ConflictError('this run is already going');
@@ -340,7 +340,7 @@ function resume(store, id, text, { fresh = false } = {}) {
     if (live >= cfg.max) throw new ConflictError(`${live} agents are running and the limit is ${cfg.max}`);
     const other = openOn(data, r.task);
     if (other && other.id !== r.id) throw new ConflictError(`${other.name} runs on this task now (${other.id})`);
-    Object.assign(r, { status: 'starting', why: null, endedAt: null, pid: null, stop: false, pending: clip(text, LIMITS.text * 2), wokeAt: now(), ...(fresh ? { rounds: 0 } : {}) });
+    Object.assign(r, { status: 'starting', why: null, endedAt: null, pid: null, stop: false, pending: clip(text, LIMITS.text * 2), wokeAt: now(), ...(fresh ? { rounds: 0 } : {}), ...(told ? { told } : {}) });
   });
   try {
     const t = store.getTask(run.task);
@@ -367,7 +367,13 @@ AGENTHAVEN {"status":"done","criteria":[1,2],"summary":"what you changed","verif
 - Cannot go on without an answer? AGENTHAVEN {"status":"question","question":"your question"}
 - Cannot be done? AGENTHAVEN {"status":"failed","summary":"why"}`;
 
+// Comments and answers on a task, by id. A run remembers which it was told, so
+// that what somebody writes while it works still reaches it, once.
+const heard = (t) => [...t.comments.map((c) => c.id), ...t.questions.filter((q) => q.answer).map((q) => q.id)];
+
 function workPrompt(store, run) {
+  const told = heard(store.getTask(run.task)); // before the text is made: twice is better than never
+  change(store, run.id, (r) => { r.told = told; });
   const ctx = store.getContext(run.task, { actor: run.name });
   const t = ctx.task;
   const { checks } = checksx.settingsOf(store);
@@ -668,8 +674,9 @@ async function work(store, id) {
       const task = store.getTask(run.task);
       let cwd = task.worktree?.path;
       if (run.role === 'review') { copy = reviewCopy(store, run); cwd = copy.dir; }
-      let prompt = run.role === 'review' ? reviewPrompt(store, run, cwd) : workPrompt(store, run);
-      let input = run.pending ? (run.session && run.turns > 0 ? `${run.pending}\n\n${REPORT}` : `${prompt}\n\n## New since the last time\n${run.pending}`) : prompt;
+      const goesOn = Boolean(run.pending && run.session && run.turns > 0);
+      let prompt = run.role === 'review' ? reviewPrompt(store, run, cwd) : goesOn ? '' : workPrompt(store, run);
+      let input = run.pending ? (goesOn ? `${run.pending}\n\n${REPORT}` : `${prompt}\n\n## New since the last time\n${run.pending}`) : prompt;
       while (!result) {
         change(store, id, (r) => { r.pending = null; });
         log('prompt', run.turns ? input.replace(`\n\n${REPORT}`, '') : `Started ${kind.label} on "${task.title}".`);
@@ -712,7 +719,10 @@ function finish(store, run, { status, why }, log) {
   log('info', `${{ done: 'Done', waiting: 'Waiting', failed: 'Gave up', stopped: 'Stopped' }[status]}${why ? `: ${why}` : ''}`);
   for (const ext of ['prompt.md', 'mcp.json']) try { fs.rmSync(fileOf(store, run.id, ext), { force: true }); } catch { /* best effort */ }
   const done = change(store, run.id, (r, data) => {
-    Object.assign(r, { status, why: why ? clip(why, 600) : null, pid: null, endedAt: now(), seen: now(), note: null });
+    Object.assign(r, { status, why: why ? clip(why, 600) : null, pid: null, endedAt: now(), note: null });
+    // Its own comments are no news to it, also when it gets another name next time.
+    const t = data.tasks.find((x) => x.id === r.task);
+    r.told = [...new Set([...(r.told || []), ...(t?.comments || []).filter((c) => c.actor === r.name).map((c) => c.id)])];
     if (status !== 'waiting') Store.log(data, r.name || 'agenthaven', status === 'failed' ? 'run.failed' : 'run.ended', r.task, why ? `${status}: ${clip(why, 300)}` : status);
   });
   if (status === 'failed' || status === 'stopped') finishName(store, done, status === 'failed' ? `${done.name} gave up: ${why}` : `Stopped. ${why && why !== 'stopped' ? why : ''}`.trim());
@@ -786,9 +796,10 @@ function sweep(store, data) {
 function news(data, r) {
   const t = data.tasks.find((x) => x.id === r.task);
   if (!t || t.assignee !== r.name || t.status !== 'doing') return null;
-  const said = t.comments.filter((c) => c.at > r.seen && c.actor !== r.name).map((c) => `${c.actor}${c.kind === 'changes-requested' ? ' reviewed your work and asks for changes' : ' says'}:\n${c.body}`);
-  const answers = t.questions.filter((q) => q.answer && q.answeredAt > r.seen).map((q) => `You asked: ${q.text}\n${q.answeredBy} answers: ${q.answer}`);
-  return [...answers, ...said].join('\n\n') || 'You can go on with the task.';
+  const told = new Set(r.told || []);
+  const said = t.comments.filter((c) => !told.has(c.id) && c.actor !== r.name).map((c) => `${c.actor}${c.kind === 'changes-requested' ? ' reviewed your work and asks for changes' : ' says'}:\n${c.body}`);
+  const answers = t.questions.filter((q) => q.answer && !told.has(q.id)).map((q) => `You asked: ${q.text}\n${q.answeredBy} answers: ${q.answer}`);
+  return { text: [...answers, ...said].join('\n\n') || 'You can go on with the task.', told: heard(t) };
 }
 
 // The tasks an agent may start on by itself: open, nothing in the way, not
@@ -812,8 +823,8 @@ function tick(store) {
   for (const r of runsOf(data)) {
     if (r.status !== 'waiting' || !room()) continue;
     // Author and reviewer going round in circles is for a person to settle.
-    const text = data.tasks.find((t) => t.id === r.task)?.escalated ? null : news(data, r);
-    if (text) attempt(`resume ${r.id}`, () => resume(store, r.id, text, { fresh: true }));
+    const fresh = data.tasks.find((t) => t.id === r.task)?.escalated ? null : news(data, r);
+    if (fresh) attempt(`resume ${r.id}`, () => resume(store, r.id, fresh.text, { fresh: true, told: fresh.told }));
   }
   // Work that could not land goes back to the agent that made it, also without `auto`.
   for (const t of data.tasks) {

@@ -42,12 +42,14 @@ function placeOf(store, id) {
 
 // Lines in a file git does not know yet; nothing for one that is large or not a file.
 function linesIn(full) {
+  let fd;
   try {
-    const st = fs.lstatSync(full);
+    fd = fs.openSync(full, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)); // no link, and no waiting on a pipe
+    const st = fs.fstatSync(fd);
     if (!st.isFile() || st.size > LIMITS.file) return 0;
-    const text = fs.readFileSync(full, 'utf8');
+    const text = fs.readFileSync(fd, 'utf8');
     return text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0;
-  } catch { return 0; }
+  } catch { return 0; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 
 function taskDiff(store, id, { file, stat = false } = {}) {

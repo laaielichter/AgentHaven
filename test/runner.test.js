@@ -26,6 +26,7 @@ process.stdin.on('data', (d) => { prompt += d; }).on('end', () => {
   const step = steps.shift() || {};
   fs.writeFileSync(script, JSON.stringify(steps));
   fs.appendFileSync(script + '.seen', JSON.stringify({ prompt, session, cwd: process.cwd(), agent: process.env.AGENTHAVEN_AGENT }) + '\\n');
+  if (step.wait) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, step.wait);
   for (const [f, text] of Object.entries(step.write || {})) fs.writeFileSync(f, text);
   if (step.say) console.log(JSON.stringify({ type: 'assistant', session_id: 's1', message: { content: [{ type: 'text', text: step.say }] } }));
   if (step.tokens) console.log(JSON.stringify({ type: 'result', result: step.say || '', usage: { input_tokens: step.tokens, output_tokens: 0 }, total_cost_usd: step.cost || 0 }));
@@ -173,7 +174,27 @@ test('runner: a question waits for its answer and then goes on', async (t) => {
   assert.deepEqual(runner.tick(store), [`resume ${run.id}`]);
   await go();
   assert.match(seen('bot')[1].prompt, /You asked: Red or blue\?\nyou answers: Blue/);
+  assert.doesNotMatch(seen('bot')[1].prompt, /bot says/);
   assert.equal(store.getTask(task.id).status, 'done');
+});
+
+test('runner: what somebody writes while the agent works reaches it once', async (t) => {
+  const { store, steps, seen, go } = setup(t);
+  const task = store.createTask({ actor: 'you', title: 'Pick a colour' });
+  store.comment(task.id, { actor: 'you', body: 'before' });
+  steps('bot', [{ wait: 800, say: 'AGENTHAVEN {"status":"question","question":"Red or blue?"}' }, { say: 'AGENTHAVEN {"status":"question","question":"Sure?"}' }, { say: done() }]);
+  runner.start(store, task.id, { actor: 'you' });
+  const turn = go();
+  while (!seen('bot').length) await new Promise((r) => { setTimeout(r, 20); });
+  store.comment(task.id, { actor: 'you', body: 'meanwhile' });
+  await turn;
+  for (const answer of ['Blue', 'Yes']) { store.answerQuestion(task.id, { actor: 'you', answer }); runner.tick(store); await go(); }
+  const [first, second, third] = seen('bot').map((s) => s.prompt);
+  assert.match(first, /you: before/);
+  assert.match(second, /you says:\nmeanwhile/);
+  assert.doesNotMatch(second, /before/);
+  assert.match(third, /you answers: Yes/);
+  assert.doesNotMatch(third, /meanwhile|Blue/);
 });
 
 test('runner: with auto on, ready tasks start within the limit, and another agent takes over a failed one', async (t) => {
