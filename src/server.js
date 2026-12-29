@@ -20,6 +20,7 @@ const checks = require('./checks');
 const gitx = require('./git');
 const connect = require('./connect');
 const board = require('./board');
+const mcpHttp = require('./mcp-http');
 const { reservations, stale, archive, links, policy, webhooks, idempotency, landing } = require('./board-extras');
 
 const UI_DIR = path.join(__dirname, '..', 'ui');
@@ -249,6 +250,7 @@ function createServer({ store, dataDir, human = 'you', onError = () => {}, dream
     ['PATCH', /^\/api\/landing\/settings$/, (q, b, a) => { person(a, 'changes how work lands'); return landing.setLanding(a.s, b, a.actor); }],
   ];
   const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
+  const mcp = mcpHttp.create({ storeFor: (name) => storeFor(name || (store ? store.workspace : 'default')), onError: (err) => onError(err, 'mcp') });
   // Policy, webhooks, task templates and the "you:" switch are for the person at the dashboard: a request with the agent header is refused, whatever name it carries.
   const person = (a, what) => { if (a.asAgent || a.actor !== human) fail('CONFLICT', `only the person at the dashboard ${what}`); };
 
@@ -282,6 +284,12 @@ function createServer({ store, dataDir, human = 'you', onError = () => {}, dream
       return send(403, { error: 'forbidden origin' });
     }
     const url = new URL(req.url, `http://${req.headers.host}`);
+
+    // MCP over HTTP. No page in a browser has a reason to call it, from any origin.
+    if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
+      if (req.headers['sec-fetch-site'] !== undefined && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return send(403, { error: 'forbidden cross-site request' });
+      return mcp.handle(req, res, url);
+    }
 
     if (url.pathname.startsWith('/api/')) {
       // Browser cross-site requests such as <img> GETs typically have no Origin.
@@ -339,6 +347,9 @@ function createServer({ store, dataDir, human = 'you', onError = () => {}, dream
     if (!full.startsWith(UI_DIR + path.sep) || req.method !== 'GET') return send(404, { error: 'not found' });
     fs.readFile(full, (err, data) => (err ? send(404, { error: 'not found' }) : send(200, data, MIME[path.extname(full)] || 'application/octet-stream')));
   });
+  // Open event streams keep a server from closing: end them first.
+  const stop = server.close.bind(server);
+  server.close = (done) => { mcp.close(); return stop(done); };
   server.on('close', () => { for (const h of [...hookers.values(), ...landers.values()]) h.stop(); hookers.clear(); landers.clear(); });
   server.on('close', () => { if (autoTimer) clearInterval(autoTimer); for (const w of [...watchers.values(), ...dreamers.values()]) w.stop(); watchers.clear(); dreamers.clear(); });
   return server;

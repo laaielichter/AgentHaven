@@ -7,7 +7,7 @@ const { Store, defaultDataDir } = require('../src/store');
 const [cmd = 'help', ...rawArgs] = process.argv.slice(2);
 // Flags the CLI understands, split by whether they take a value.
 const VALUE_FLAGS = new Set(['port', 'workspace', 'agent', 'tools', 'base']);
-const SWITCH_FLAGS = new Set(['list', 'watch', 'clear', 'prompt', 'version', 'help']);
+const SWITCH_FLAGS = new Set(['http', 'list', 'watch', 'clear', 'prompt', 'version', 'help']);
 // `--name=value` works the same as `--name value` for every flag.
 const args = [];
 for (const a of rawArgs) {
@@ -71,6 +71,7 @@ Usage:
                                                              Claude Code, Cursor, VS Code, Windsurf, Gemini CLI,
                                                              Codex, LM Studio, Zed), or only the ones named
   agenthaven config       [--agent name] [--workspace name]  print an MCP client config snippet
+                          [--http] [--port 4777]             the same for a client that takes a URL (needs "serve")
   agenthaven link <folder> [--workspace name]                share the board as WORKBOARD.md + LOGBOOK.md in a folder,
                                                              so agents without MCP can join by editing a file
   agenthaven unlink       [--workspace name]                 stop sharing the board as files
@@ -232,6 +233,11 @@ switch (require('../src/cli-extra').COMMANDS.includes(cmd) ? 'extra' : cmd) {
   }
   case 'config': {
     const agent = flag('agent', 'claude');
+    if (has('http')) {
+      const query = new URLSearchParams({ agent, ...(workspace === 'default' ? {} : { workspace }) });
+      console.log(JSON.stringify({ mcpServers: { agenthaven: { type: 'http', url: `http://127.0.0.1:${flag('port', 4777)}/mcp?${query}` } } }, null, 2));
+      break;
+    }
     console.log(JSON.stringify({ mcpServers: { agenthaven: {
       command: process.execPath,
       args: [path.resolve(__filename), 'mcp', '--agent', agent, '--workspace', workspace],

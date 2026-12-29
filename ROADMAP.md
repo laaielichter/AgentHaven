@@ -44,7 +44,7 @@ contributors; comment on the issue before you start.
 
 ## Later, if people need it
 
-- MCP over HTTP (Streamable HTTP) for cloud agents, with a token per agent.
+- MCP over HTTP from other computers, with a token per agent (on this computer it works: `/mcp`).
 - A phone view for approvals on the go, through a secure tunnel.
 - Several people on one board.
 - A Linux desktop build ([#10](https://github.com/laaielichter/AgentHaven/issues/10)).

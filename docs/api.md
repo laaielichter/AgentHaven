@@ -34,6 +34,12 @@ WORKBOARD.md. Start it with `npm run serve`; the default base URL is
   HTTP origins; the current Origin guard does not reject cross-origin GETs.
   Keep the API local. Do not disable the guards or expose it through a public proxy.
 
+## MCP on the same address
+
+`/mcp` is the MCP server over Streamable HTTP, for agents that take a URL:
+`http://127.0.0.1:4777/mcp?agent=codex`. It is JSON-RPC, not one of the routes
+below; see [Over HTTP, with a URL](guides/clients.md#over-http-with-a-url).
+
 ## Routes
 
 `:id` is a task, note, proposal or client identifier, as described by the row.

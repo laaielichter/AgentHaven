@@ -5,6 +5,8 @@ and the installers are on the [Releases page](https://github.com/laaielichter/Ag
 
 ## Unreleased
 
+- **MCP by URL** (`/mcp` on the dashboard's address, `agenthaven config --http`): agents and frameworks that take a URL instead of a command get the same tools over Streamable HTTP, on this computer only.
+- **The newest MCP protocol**, `2026-07-28`, over stdio and HTTP: requests without a session, `server/discover` and `subscriptions/listen`. Every earlier version keeps working.
 - **Windows: automatic updates find the installer again.** The update file named `AgentHaven-Setup-….exe` while the release held `AgentHaven.Setup.….exe`. The installer now gets that name when it is built, and a release whose update files point to a missing file is not published.
 
 ## 0.11.0

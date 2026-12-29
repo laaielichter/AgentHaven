@@ -118,12 +118,14 @@ node bin/agenthaven.js task ready --agent me # the tasks you can start now (see 
 node bin/agenthaven.js doctor                # check the workspace and the install; every finding says how to fix it
 node bin/agenthaven.js config --agent claude # MCP config snippet for your agent
 node bin/agenthaven.js mcp --agent claude    # the plugin itself (stdio)
+node bin/agenthaven.js config --http --agent codex # the same tools by URL, for agents that take a URL
 ```
 
 ## Three ways for agents to join
 
 **1. MCP plugin** (any MCP client). The plugin recognises the client, shows its vendor on the board and gives every session its own board name: two Claude Code windows become `claude-code` and `claude-code#2`, with their own claims.
 
+- **By command or by URL.** `agenthaven mcp` speaks stdio; while `agenthaven serve` runs, the same tools are at `http://127.0.0.1:4777/mcp?agent=<name>` (Streamable HTTP) for frameworks and clients that take a URL. Both speak MCP `2026-07-28` and every earlier version. [How to connect](docs/guides/clients.md#over-http-with-a-url).
 - **Resume across clients**. Use `agenthaven task resume <id> --json`, MCP `get_context {"id":"task_…","resume":true}` or `GET /api/tasks/:id/context?resume=true` to read [the same local snapshot](docs/resume.md). Skill handoffs now look for every required skill and check reservations before choosing a recipient.
 - **Core tools first.** A session starts with the 20 tools of the work loop: `inbox`, `next_task`, `get_context`, `get_task`, `list_tasks`, `create_task`, `claim_task`, `report_progress`, `check_criterion`, `update_task`, `submit_for_review`, `handoff_task`, `ask_question`, `answer_question`, `comment_task`, `send_message`, `add_note`, `search_notes`, `brief` and `enable_tools`. That is under half the tool-description text of all 63 (19 kB instead of 50 kB in `tools/list`).
 - **More on demand.** `enable_tools` adds a profile, and the client is told the tool list changed: `code` (`create_worktree`, `check_scope`, `conflict_radar`, `run_checks`, `file_claims`, `reserve_files`, `release_files`, `list_reservations`, `land_task`, `run_landing`, `landing_queue`, `landing_forecast`), `review` (`review_task`), `plan` (`simulate_project`, `split_task`, `delete_task`, `board_summary`, `list_agents`, `search_tasks`, `list_templates`, `link_tasks`, `find_duplicates`, `agent_performance`, `match_agents`, `archive_task`, `list_archive`), `team` (`timeline`, presence, `events`, `recent_activity`, `heartbeat`, `doctor`, `stale_tasks`), `lead` (`decision_queue`, `take_lead`, `set_goal`, `resolve_escalation`, `export_board`, `import_board`, `restore_task`), `dream` (`dream_digest`, `submit_dream`, `list_dreams`) or `all`. Profiles also follow the role: the lead gets `lead`, an agent with the skill `review` gets `review`, and `code` is on once a repository is set. Start with more using `--tools code,review` or `--tools all` (or `AGENTHAVEN_TOOLS`), for clients that do not refresh their tool list.
@@ -330,7 +332,7 @@ Data is stored locally in `%APPDATA%\AgentHaven` (Windows), `~/Library/Applicati
 
 | | AgentHaven | One agent at a time | A shared `TODO.md` | Issue tracker |
 |---|---|---|---|---|
-| Agents from different vendors | Yes: MCP, a Markdown file or HTTP | No | Yes | Through each vendor's tools |
+| Agents from different vendors | Yes: MCP (command or URL), a Markdown file or HTTP | No | Yes | Through each vendor's tools |
 | Stops two agents editing the same files | File claims and git scope | Nothing to stop | No | No |
 | Frees work from a crashed agent | Leases | n/a | No | No |
 | Proof before "done" | Criteria, review by another agent, and its own test run | You check | No | CI, if set up |
