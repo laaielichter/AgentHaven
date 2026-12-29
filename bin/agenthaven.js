@@ -155,7 +155,9 @@ const closestCommand = (typed) => {
 
 switch (require('../src/cli-extra').COMMANDS.includes(cmd) ? 'extra' : cmd) {
   case 'mcp':
-    require('../src/mcp').serve({ store: store(), agent: flag('agent', process.env.AGENTHAVEN_AGENT), tools: flag('tools', process.env.AGENTHAVEN_TOOLS) });
+    require('../src/mcp').serve({ store: store(), agent: flag('agent', process.env.AGENTHAVEN_AGENT), tools: flag('tools', process.env.AGENTHAVEN_TOOLS),
+      // Inside a run (src/runner.js) the agent already has a board name; the run frees it.
+      ...(process.env.AGENTHAVEN_RUN ? { session: `run:${process.env.AGENTHAVEN_RUN}`, release: () => false } : {}) });
     break;
   case 'tools': {
     const { PROFILES, TOOLS } = require('../src/mcp');
@@ -364,6 +366,9 @@ switch (require('../src/cli-extra').COMMANDS.includes(cmd) ? 'extra' : cmd) {
     break;
   case 'run-checks': // started by AgentHaven itself in the background
     require('../src/checks').runReceipt(store(), positional[0], positional[1]).catch((err) => fail(err.message));
+    break;
+  case 'run-turns': // started by AgentHaven itself: the process of one agent run
+    require('../src/runner').work(store(), positional[0]).catch((err) => { console.error(err.message); process.exit(1); });
     break;
   case 'dream': {
     const dreams = require('../src/dream');

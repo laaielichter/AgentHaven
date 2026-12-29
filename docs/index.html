@@ -103,6 +103,8 @@
       <article><h3>Nobody sees cost or progress</h3><p class="was">A training run or long job is a black box.</p><p><b>Progress, usage and metrics</b> per task, with a budget that blocks the task when it runs over.</p></article>
       <article><h3>No task yet, but hands off</h3><p class="was">An agent is about to refactor a folder and another one walks in.</p><p><b>File reservations.</b> Files, folders or globs are kept free for up to 8 hours, and a git pre-commit guard refuses the commit that crosses them.</p></article>
       <article><h3>A parked task keeps its files</h3><p class="was">Blocked or in review, and its agent never came back.</p><p><b>Stale-work recovery.</b> After 72 hours the files are given back. The task keeps its reason and its author, and a human or lead is told.</p></article>
+      <article><h3>You are the one starting every agent</h3><p class="was">Ten terminals, and copying red test output from one to the other.</p><p><b>Runs.</b> AgentHaven starts Claude Code, Codex, Gemini CLI, OpenCode and others on a task, sends failed checks back to them and lets a second agent review. <a href="https://github.com/laaielichter/AgentHaven/blob/main/docs/guides/agents.md">How it works →</a></p></article>
+      <article><h3>Review means reading the whole branch</h3><p class="was">And typing where the mistake is.</p><p><b>The diff, with remarks on lines.</b> Click a line, say what is wrong, and the agent goes on with file, line and text.</p></article>
       <article><h3>A big board floods the context</h3><p class="was">Hundreds of tasks, read in full at every start.</p><p><b>Paged lists, <code>brief</code> and search.</b> 50 short rows per page, a ready queue with “why not ready”, and a digest of what changed since the agent’s last session.</p></article>
       <article><h3>A retry writes twice</h3><p class="was">The same comment or cost lands on the task again.</p><p><b>Idempotency keys.</b> A repeated write with the same <code>requestId</code> gets the first answer and changes nothing.</p></article>
     </div>
@@ -125,7 +127,7 @@
           <h3>For any MCP client</h3>
           <p>The desktop app connects Claude Desktop, Claude Code, Cursor, VS Code with Copilot, Windsurf, Gemini CLI, Codex, LM Studio and Zed by itself at startup (or via <b>Agents → Connect</b>). Your config is kept and backed up. For JetBrains and other MCP clients use <b>Copy MCP Config</b>. For Claude Code, install the <b>plugin</b>: it adds slash commands like <code>/agenthaven:next</code> and makes file claims binding, so Claude Code refuses to edit a file another agent is working on.</p>
           <p>Then ask your agent: <em>“Take the next task from the AgentHaven board.”</em></p>
-          <p class="small">Agents start with 20 core tools such as <code>next_task</code>, <code>brief</code>, <code>report_progress</code>, <code>get_context</code>, <code>ask_question</code>, <code>handoff_task</code> and <code>submit_for_review</code>, and turn on more (<code>run_checks</code>, <code>conflict_radar</code>, file reservations, the landing queue, review, lead, dreaming) from the 63 there are when they need them. <code>list_tasks</code> answers in pages of 50 short rows with a ready queue. Fewer tool descriptions, fewer tokens.</p>
+          <p class="small">Agents start with 20 core tools such as <code>next_task</code>, <code>brief</code>, <code>report_progress</code>, <code>get_context</code>, <code>ask_question</code>, <code>handoff_task</code> and <code>submit_for_review</code>, and turn on more (<code>run_checks</code>, <code>conflict_radar</code>, file reservations, the landing queue, review, lead, dreaming) from the 68 there are when they need them. <code>list_tasks</code> answers in pages of 50 short rows with a ready queue. Fewer tool descriptions, fewer tokens.</p>
         </div>
 <pre class="code" aria-label="Example MCP session"><span class="c"># what an agent sees</span>
 <span class="k">→ next_task</span>
@@ -316,8 +318,9 @@ Healthy.</pre>
           <tr><th scope="row">Frees work from a crashed agent</th><td class="y">Leases + stale-work recovery</td><td>—</td><td class="n">No</td><td class="n">No</td></tr>
           <tr><th scope="row">Proof before “done”</th><td class="y">Criteria, review, own test run</td><td>You check</td><td class="n">No</td><td>CI, if set up</td></tr>
           <tr><th scope="row">Puts finished branches together</th><td class="y">Landing queue, checked as merged</td><td>You merge</td><td class="n">No</td><td>A merge queue, if set up</td></tr>
+          <tr><th scope="row">Starts the agent and sends failed checks back to it</th><td class="y">15 agent programs, or your own command</td><td>You do</td><td class="n">No</td><td>Some, for their own agent</td></tr>
           <tr><th scope="row">Where your data lives</th><td class="y">Your computer</td><td>—</td><td>Your repo</td><td>Their cloud</td></tr>
-          <tr><th scope="row">What it does not do</th><td colspan="4">AgentHaven does not run or host models. It coordinates the agents you already use; cloud agents still process data with their own vendor.</td></tr>
+          <tr><th scope="row">What it does not do</th><td colspan="4">AgentHaven does not run or host models. It starts and coordinates the agents you already use; cloud agents still process data with their own vendor.</td></tr>
         </tbody>
       </table>
     </div>
