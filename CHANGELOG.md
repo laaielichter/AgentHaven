@@ -3,7 +3,7 @@
 All notable changes to AgentHaven. Full notes for each version are in [`docs/releases/`](docs/releases/),
 and the installers are on the [Releases page](https://github.com/laaielichter/AgentHaven/releases).
 
-## Unreleased
+## 0.12.0
 
 - **AgentHaven starts agents itself** (`run_agent`, `agenthaven run`, *Agent* in a task): it runs the agent program you have in the task's own worktree, commits, runs your checks, sends failures back into the same conversation and hands in what is green. Fifteen agent programs are known (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, Kilo Code, Mistral Vibe, Crush, GitHub Copilot CLI, Cursor CLI, Goose, Amp, Cline, Aider, Grok); any other works through a command of your own. A person says which may run. ([guide](docs/guides/agents.md))
 - **Hands-off if you like:** `agenthaven runner auto=on reviewer=auto` starts ready tasks and lets another agent review them. Remarks, answers and landing conflicts wake the agent that did the work.
