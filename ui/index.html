@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentHaven</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="stylesheet" href="./app.css">
+<script defer src="./app.js"></script>
+<script defer src="./runs.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="./favicon.svg" alt="" width="26" height="26"> AgentHaven</div>
+  <div class="stats" id="stats" aria-label="Board summary"></div>
+  <div class="top-right">
+    <label for="workspace" class="sr">Workspace</label>
+    <select id="workspace" title="Workspace"></select>
+    <button type="button" id="new-workspace" class="ghost" title="New workspace">+ Workspace</button>
+    <button type="button" id="connect-btn" class="ghost connect-btn" title="Connect your AI agent apps to this board"><span class="dot" aria-hidden="true"></span><span id="connect-label">Connect agents</span></button>
+    <button type="button" id="share-files" class="ghost" title="Let agents without MCP join through WORKBOARD.md">Share as files</button>
+    <a id="star-link" class="star-link" href="https://github.com/laaielichter/AgentHaven" target="_blank" rel="noopener" title="AgentHaven is free and open source. A star on GitHub helps other people find it.">★ Star</a>
+    <button type="button" id="update-btn" class="update-pill" hidden title="Updates"></button>
+    <span id="status" class="status" role="status" aria-live="polite">Connecting…</span>
+  </div>
+</header>
+
+<div id="goal-bar" class="goal-bar" hidden></div>
+<div id="connect-banner" class="connect-banner" role="status" aria-live="polite" hidden>
+  <span class="update-icon" aria-hidden="true">✓</span>
+  <div class="update-body"><strong id="connect-banner-title"></strong><span id="connect-banner-detail" class="m"></span></div>
+  <button type="button" id="connect-banner-show" class="ghost">Details</button>
+  <button type="button" id="connect-banner-ok">OK</button>
+</div>
+<div id="similar-banner" class="connect-banner similar" role="status" aria-live="polite" hidden>
+  <div class="update-body"><strong>This may be the same work as:</strong><span id="similar-list"></span></div>
+  <button type="button" id="similar-ok" class="ghost">Keep both</button>
+</div>
+<div id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
+  <span id="update-icon" class="update-icon" aria-hidden="true">⬆</span>
+  <div class="update-body">
+    <strong id="update-title"></strong>
+    <span id="update-detail" class="m"></span>
+    <div id="update-progress" class="update-progress" hidden><div id="update-bar"></div></div>
+  </div>
+  <button type="button" id="update-notes" class="ghost">What's new</button>
+  <button type="button" id="update-action"></button>
+  <button type="button" id="update-later" class="ghost">Later</button>
+</div>
+<div id="star-banner" class="star-banner" role="note" hidden>
+  <span id="star-text"></span>
+  <a class="star-cta" href="https://github.com/laaielichter/AgentHaven" target="_blank" rel="noopener">★ Star on GitHub</a>
+  <button type="button" id="star-dismiss" class="ghost">Not now</button>
+</div>
+<main class="layout">
+  <section aria-labelledby="board-h" class="main">
+    <div class="toolbar">
+      <h2 id="board-h">Work board</h2>
+      <form id="new-task" class="inline-form">
+        <label class="sr" for="task-title">New task</label>
+        <select name="priority" id="task-priority" title="Priority" aria-label="Priority">
+          <option value="0">P0</option><option value="1">P1</option><option value="2" selected>P2</option><option value="3">P3</option>
+        </select>
+        <input id="task-title" name="title" placeholder="New task…  (n)" required maxlength="200" autocomplete="off">
+        <button type="submit">Add</button>
+        <button type="button" id="new-task-more" class="ghost" title="Add with details">Details…</button>
+      </form>
+      <span class="grow"></span>
+      <label class="sr" for="filter">Filter</label>
+      <input id="filter" type="search" placeholder="Filter tasks…  (/)" autocomplete="off">
+      <label class="sr" for="filter-agent">Agent</label>
+      <select id="filter-agent" title="Show tasks of one agent"><option value="">All agents</option></select>
+    </div>
+    <div class="row planbar"><button type="button" id="forecast-open" class="ghost">Forecast</button><button type="button" id="timeline-open" class="ghost">Timeline</button></div>
+    <nav id="chain" aria-label="Longest unfinished dependency chain" hidden></nav>
+    <div id="board" class="board" aria-live="polite"></div>
+    <div id="onboarding" class="onboarding" hidden>
+      <h3>Connect your first agent</h3>
+      <div id="onboard-connect" class="onboard-connect"></div>
+      <ol>
+        <li><strong>MCP agents</strong> (Claude Desktop, Claude Code, Cursor, VS Code with Copilot, Windsurf, Gemini CLI, Qwen Code, Codex, LM Studio, Zed): <button type="button" id="onboard-connect-all" class="inline-btn">Connect all installed agents</button> and restart them once. In a terminal: <code>agenthaven connect</code>.</li>
+        <li><strong>Or let AgentHaven start them</strong>: under <strong>Agents → Start agents…</strong> allow the ones you have (Claude Code, Codex, Gemini CLI, OpenCode, Qwen Code and more). Open a task, tab <strong>Agent</strong>, and start.</li>
+        <li><strong>Any other agent</strong> that can edit files: click <strong>Share as files</strong> and point it at <code>WORKBOARD.md</code>.</li>
+        <li><strong>Scripts and training jobs</strong>: call the local HTTP API with the header <code>X-AgentHaven-Agent</code>.</li>
+      </ol>
+      <p>Then ask your agent: <em>"Take the next task from the AgentHaven board."</em></p>
+    </div>
+  </section>
+
+  <aside>
+    <section aria-labelledby="decisions-h" class="inbox decisions" id="decisions-section">
+      <div class="row"><h2 id="decisions-h" class="grow">Waiting for you</h2><span id="decisions-count" class="chip" hidden></span></div>
+      <ul id="decisions" class="list"></ul>
+      <p id="decisions-more" class="m" hidden></p>
+    </section>
+    <section aria-labelledby="inbox-h" class="inbox">
+      <div class="row"><h2 id="inbox-h" class="grow">Your inbox</h2><span id="inbox-count" class="chip" hidden></span></div>
+      <ul id="inbox" class="list"></ul>
+    </section>
+    <section aria-labelledby="guard-h" class="guard" id="guard-section" hidden>
+      <h2 id="guard-h">Guard</h2>
+      <p class="m">Secrets are removed before they are stored. Notes that read like instructions to other agents wait here until you release them.</p>
+      <ul id="quarantine" class="list"></ul>
+      <ul id="guard-log" class="list small"></ul>
+    </section>
+    <section aria-labelledby="code-h">
+      <div class="row"><h2 id="code-h" class="grow">Code &amp; checks</h2><button type="button" id="landing-open" class="ghost" title="Merge finished work onto the target, checked as merged" hidden>Landing</button><button type="button" id="radar-run" class="ghost" title="Files changed on more than one active branch">Conflict radar</button></div>
+      <ul id="radar" class="list small"></ul>
+      <details id="code-edit">
+        <summary id="code-summary">Repository and checks</summary>
+        <form id="code-form" class="stack">
+          <label>Repository (absolute path) <input id="code-repo" placeholder="/Users/you/projects/app"></label>
+          <label>Base branch <input id="code-base" placeholder="main (detected)"></label>
+          <label>Checks AgentHaven runs before approval (one command per line) <textarea id="code-checks" rows="3" placeholder="npm test&#10;npm run lint"></textarea></label>
+          <label>Protected paths: changes need a human's approval <textarea id="code-protected" rows="3"></textarea></label>
+          <button type="submit">Save</button>
+          <p class="m">Only people can change these. Agents run the checks, they cannot change them.</p>
+        </form>
+      </details>
+    </section>
+    <section aria-labelledby="team-h">
+      <h2 id="team-h">Team</h2>
+      <div class="stack">
+        <label class="check"><input type="checkbox" id="mode-agents"> Agents-only mode: no human needed; an agent can take the lead</label>
+        <label class="row">Lead <select id="lead" class="grow"></select></label>
+        <details id="goal-edit">
+          <summary>Goal and definition of done</summary>
+          <form id="goal-form" class="stack">
+            <label class="sr" for="goal-text">Goal</label>
+            <textarea id="goal-text" rows="2" placeholder="What this board is for"></textarea>
+            <label class="sr" for="goal-done">Done when</label>
+            <input id="goal-done" placeholder="Done when… (e.g. all tests pass and v1 is released)">
+            <button type="submit">Save goal</button>
+          </form>
+        </details>
+      </div>
+    </section>
+    <section aria-labelledby="agents-h">
+      <div class="row"><h2 id="agents-h" class="grow">Agents</h2><button type="button" id="runner-open" class="ghost" title="Which agents AgentHaven may start by itself">Start agents…</button></div>
+      <ul id="runs" class="list small runs" hidden></ul>
+      <ul id="agents" class="list agents"></ul>
+    </section>
+    <section aria-labelledby="dreams-h" class="dreams">
+      <div class="row"><h2 id="dreams-h" class="grow">Dreams</h2><button type="button" id="dream-now" class="ghost" title="Look back at past mistakes now">Dream now</button></div>
+      <p class="m" id="dream-state"></p>
+      <ul id="proposals" class="list"></ul>
+      <details>
+        <summary>Dream settings</summary>
+        <div class="stack">
+          <label class="check"><input type="checkbox" id="dream-auto"> Apply proposals without review</label>
+          <label class="check"><input type="checkbox" id="dream-agent"> Also put a "Dream" task on the board for an LLM agent with the skill <code>dreaming</code></label>
+          <label class="row">Dream every <input type="number" id="dream-every" min="0" max="720" step="1" class="hours"> hours (0 = only by hand)</label>
+          <button type="button" id="dream-prompt" class="ghost">Copy instructions for a Claude dreaming agent</button>
+        </div>
+      </details>
+    </section>
+    <section aria-labelledby="claims-h">
+      <h2 id="claims-h">Files in use</h2>
+      <ul id="claims" class="list small"></ul>
+    </section>
+    <section aria-labelledby="notes-h">
+      <h2 id="notes-h">Project memory</h2>
+      <label class="sr" for="note-search">Search notes</label>
+      <input id="note-search" type="search" placeholder="Search notes…" class="full">
+      <details>
+        <summary>Add note</summary>
+        <form id="new-note" class="stack">
+          <label class="sr" for="note-title">Note title</label>
+          <input id="note-title" name="title" placeholder="Title" required maxlength="200">
+          <label class="sr" for="note-body">Note</label>
+          <textarea id="note-body" name="body" placeholder="Decision, convention, context…" required rows="3"></textarea>
+          <button type="submit">Save note</button>
+        </form>
+      </details>
+      <ul id="notes" class="list"></ul>
+    </section>
+    <section aria-labelledby="log-h">
+      <h2 id="log-h">Activity</h2>
+      <ul id="activity" class="list small"></ul>
+    </section>
+  </aside>
+</main>
+
+<dialog id="task-dialog" aria-labelledby="dlg-h">
+  <form id="task-form" method="dialog">
+    <div class="dlg-head">
+      <h2 id="dlg-h">Task</h2>
+      <code id="dlg-id" class="m"></code>
+      <span class="grow"></span>
+      <button type="button" class="ghost icon" id="dlg-x" aria-label="Close">✕</button>
+    </div>
+    <div id="dlg-banner" class="banner" hidden></div>
+    <div id="dlg-lessons" class="lessons" hidden></div>
+    <div id="dlg-escalated" class="banner bad" hidden><span id="dlg-escalated-text"></span> <button type="button" id="dlg-resolve" class="ghost">Resolve</button></div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="details" aria-selected="true">Details</button>
+      <button type="button" role="tab" data-tab="criteria">Criteria <span id="tab-criteria-n"></span></button>
+      <button type="button" role="tab" data-tab="comments">Comments <span id="tab-comments-n"></span></button>
+      <button type="button" role="tab" data-tab="agent">Agent</button>
+      <button type="button" role="tab" data-tab="changes">Changes <span id="tab-changes-n"></span></button>
+      <button type="button" role="tab" data-tab="metrics">Progress</button>
+      <button type="button" role="tab" data-tab="history">History</button>
+    </div>
+    <div class="tab" data-panel="details">
+      <div class="grid2">
+        <label class="span2">Title <input name="title" required maxlength="200"></label>
+        <label class="span2">Description <textarea name="description" rows="4" placeholder="Goal, context, constraints, how to verify"></textarea></label>
+        <label>Status <select name="status"></select></label>
+        <label>Priority <select name="priority"><option value="0">P0 urgent</option><option value="1">P1 high</option><option value="2">P2 normal</option><option value="3">P3 low</option></select></label>
+        <label>Assignee <input name="assignee" placeholder="unassigned" maxlength="100" list="agent-names"></label>
+        <label>Skills needed <input name="skills" placeholder="gpu, python" maxlength="300"></label>
+        <label class="span2">Files or folders (one per line) <textarea name="files" rows="2" placeholder="src/app.js"></textarea></label>
+        <label>Budget (USD) <input name="budgetCost" type="number" min="0" step="0.01" placeholder="none"></label>
+        <label>Budget (tokens) <input name="budgetTokens" type="number" min="0" step="1000" placeholder="none"></label>
+        <label class="check span2"><input type="checkbox" name="review"> Needs review by someone else before it is done</label>
+        <fieldset class="span2"><legend>Starts after</legend><div id="dlg-deps" class="deps"></div></fieldset>
+        <fieldset class="span2" id="dlg-sub-wrap"><legend>Subtasks</legend><ul id="dlg-subtasks" class="subtasks"></ul>
+          <div class="row"><input id="split-parts" class="grow" placeholder="Split into: part one; part two; part three"><label class="check"><input type="checkbox" id="split-seq"> in order</label><button type="button" id="split-go" class="ghost">Split</button></div>
+        </fieldset>
+      </div>
+    </div>
+    <div class="tab" data-panel="criteria" hidden>
+      <ul id="dlg-criteria" class="criteria"></ul>
+      <div class="row"><input id="crit-new" placeholder="New acceptance criterion" class="grow" maxlength="500"><button type="button" id="crit-add" class="ghost">Add</button></div>
+      <p class="m">Criteria are saved with the task. All must be checked before the task can be done.</p>
+    </div>
+    <div class="tab" data-panel="comments" hidden>
+      <ul id="dlg-questions" class="thread"></ul>
+      <ul id="dlg-comments" class="thread"></ul>
+      <div class="row"><textarea id="comment-new" rows="2" class="grow" placeholder="Comment (use @name to reach an agent)"></textarea>
+        <div class="stack"><button type="button" id="comment-add">Comment</button><button type="button" id="question-add" class="ghost" title="The agent holding the task waits for the answer">Ask question</button></div></div>
+    </div>
+    <div class="tab" data-panel="agent" hidden>
+      <div id="agent-start" class="stack" hidden>
+        <div class="row"><label class="sr" for="agent-choice">Agent</label><select id="agent-choice" class="grow"></select><button type="button" id="agent-go">Start agent</button></div>
+        <div id="agent-extra"><label class="sr" for="agent-prompt">Extra instructions</label><textarea id="agent-prompt" class="full" rows="2" placeholder="Anything the task does not say yet (optional)"></textarea></div>
+      </div>
+      <p id="agent-msg" class="m" role="status" aria-live="polite"></p>
+      <button type="button" id="agent-setup" class="ghost" hidden>Choose agents…</button>
+      <div id="agent-runs" class="run-list"></div>
+      <div id="run-box" class="stack" hidden>
+        <div class="row"><span id="run-head" class="row grow run-head"></span><button type="button" id="run-stop" class="danger inline-btn">Stop</button></div>
+        <div id="run-log" class="run-log" role="log" aria-label="Output of the agent" tabindex="0"></div>
+        <div class="row" id="run-tell-row"><label class="sr" for="run-tell">Message to the agent</label><input id="run-tell" class="grow" maxlength="8000" autocomplete="off"><button type="button" id="run-send" class="ghost">Send</button></div>
+      </div>
+    </div>
+    <div class="tab" data-panel="changes" hidden>
+      <p id="diff-head" class="m" role="status" aria-live="polite"></p>
+      <div id="diff-send-row" class="row" hidden><span class="grow"></span><button type="button" id="diff-send"></button></div>
+      <div id="diff-files"></div>
+    </div>
+    <div class="tab" data-panel="metrics" hidden>
+      <div id="dlg-progress"></div>
+      <div id="dlg-code" class="code-box"></div>
+      <div id="dlg-metrics" class="metrics"></div>
+    </div>
+    <div class="tab" data-panel="history" hidden>
+      <ul id="dlg-history" class="thread"></ul>
+    </div>
+    <div class="row foot">
+      <button type="button" id="dlg-delete" class="danger">Delete</button>
+      <span class="grow"></span>
+      <button type="button" id="dlg-reject" class="ghost" hidden>Request changes</button>
+      <button type="button" id="dlg-approve" class="ok" hidden>Approve</button>
+      <button type="button" id="dlg-cancel" class="ghost">Cancel</button>
+      <button type="submit" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="landing-dialog" aria-labelledby="landing-h">
+  <form method="dialog" class="stack">
+    <div class="row"><h2 id="landing-h" class="grow">Landing queue</h2><button type="button" id="landing-forecast" class="ghost">Which will collide?</button><button type="button" id="landing-run" class="ok">Run the queue</button></div>
+    <p id="landing-state" role="status" aria-live="polite"></p>
+    <code id="landing-take" hidden></code>
+    <p id="landing-error" class="need-text" role="alert" hidden></p>
+    <h3>Waiting</h3><ol id="landing-queue" class="list"></ol>
+    <div id="landing-ready-box"><h3>Finished, not queued</h3><ul id="landing-ready" class="list"></ul></div>
+    <div id="landing-pairs-box" hidden><h3>Forecast</h3><ul id="landing-pairs" class="list"></ul></div>
+    <h3>Landed or handed back</h3><ul id="landing-history" class="list small"></ul>
+    <div class="row"><span class="grow"></span><button type="submit" class="ghost">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="runner-dialog" aria-labelledby="runner-h">
+  <form method="dialog" class="stack">
+    <h2 id="runner-h">Agents AgentHaven may start</h2>
+    <p class="m">AgentHaven starts the agent program itself, on one task, in a worktree of its own. It runs your checks on the result, sends failures back to the agent and hands the work in. The agent uses the account you are signed in with; AgentHaven never sees your keys.</p>
+    <ul id="runner-agents" class="list runner-agents"></ul>
+    <h3 id="runner-installed-h">Also installed here</h3>
+    <div id="runner-installed" class="run-list"></div>
+    <p id="runner-none" class="m"></p>
+    <details><summary>Any other agent</summary>
+      <div class="stack">
+        <label>Name <input id="runner-name" maxlength="40" placeholder="my-agent"></label>
+        <label>Command <input id="runner-command" maxlength="1000" placeholder="my-agent --prompt-file {prompt_file}"></label>
+        <p class="m">The command gets <code>{prompt_file}</code> or <code>{prompt}</code>, and if you want <code>{model}</code>, <code>{dir}</code>, <code>{mode}</code>. Without a prompt in it the prompt comes in on standard input.</p>
+        <div class="row"><span class="grow"></span><button type="button" id="runner-add" class="ghost">Add</button></div>
+      </div>
+    </details>
+    <h3>How much happens by itself</h3>
+    <label class="check"><input type="checkbox" id="runner-auto"> Start an agent on every task that is ready</label>
+    <div class="grid2">
+      <label>Agents at the same time <input type="number" id="runner-max" min="1" max="16"></label>
+      <label>Finished work is reviewed by <select id="runner-reviewer"></select></label>
+      <label>Tries to fix a failed check <input type="number" id="runner-rounds" min="0" max="10"></label>
+      <label>Minutes per turn <input type="number" id="runner-minutes" min="1" max="1440"></label>
+      <label>Who may start agents <select id="runner-start"><option value="human">only people</option><option value="lead">people and the lead agent</option><option value="agents">every agent on the board</option></select></label>
+    </div>
+    <div class="row"><span id="runner-msg" class="m grow" role="status" aria-live="polite"></span><button type="submit" class="ghost">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="forecast-dialog" aria-labelledby="forecast-h">
+  <form method="dialog" class="stack">
+    <h2 id="forecast-h">Forecast</h2>
+    <p id="forecast-why"></p>
+    <table id="forecast-table"></table>
+    <ul id="forecast-notes" class="m"></ul>
+    <div class="row"><span class="grow"></span><button type="submit" class="ghost">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="timeline-dialog" aria-labelledby="timeline-h">
+  <form method="dialog" class="stack">
+    <div class="row"><h2 id="timeline-h" class="grow">Timeline</h2>
+      <select id="timeline-range" aria-label="Period"><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option><option value="">Everything</option></select></div>
+    <div id="timeline-lanes" class="lanes"></div>
+    <p id="timeline-note" class="m"></p>
+    <div class="row"><span class="grow"></span><button type="submit" class="ghost">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="ws-dialog" aria-labelledby="ws-h">
+  <form id="ws-form" method="dialog" class="stack">
+    <h2 id="ws-h">New workspace</h2>
+    <label>Name (letters, digits, - and _) <input name="name" required pattern="[A-Za-z0-9_\-]{1,64}"></label>
+    <div class="row"><span class="grow"></span><button type="button" id="ws-cancel" class="ghost">Cancel</button><button type="submit">Create</button></div>
+  </form>
+</dialog>
+
+<dialog id="connect-dialog" aria-labelledby="connect-h">
+  <form method="dialog" class="stack">
+    <div class="row"><h2 id="connect-h" class="grow">Connect agents</h2><span id="connect-summary" class="m"></span></div>
+    <p class="m">AgentHaven adds itself to the MCP settings of the agent apps on this computer and keeps every other setting. A backup of each file is kept next to it. Restart an app once after it is connected.</p>
+    <p id="connect-notice" class="notice" hidden></p>
+    <ul id="connect-list" class="connect-list"></ul>
+    <label class="check"><input type="checkbox" id="connect-auto"> <span id="connect-auto-label">Keep my agents connected automatically: connect new agent apps and repair connections after AgentHaven moves or updates</span></label>
+    <details class="m"><summary>Other agents</summary>
+      <p>JetBrains and other MCP clients: in the desktop app choose <strong>Agents → Copy MCP Config</strong>, or run <code>agenthaven config --agent name</code>. Agents without MCP can join through <strong>Share as files</strong>.</p>
+    </details>
+    <div class="row">
+      <span id="connect-msg" class="m grow" role="status" aria-live="polite"></span>
+      <button type="submit" class="ghost">Close</button>
+      <button type="button" id="connect-all">Connect all installed</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="update-dialog" aria-labelledby="update-h">
+  <form method="dialog" class="stack">
+    <div class="row"><h2 id="update-h" class="grow">Updates</h2><span id="upd-current" class="m"></span></div>
+    <p id="upd-status" class="m"></p>
+    <div id="upd-progress" class="update-progress" hidden><div id="upd-bar"></div></div>
+    <pre id="upd-notes" class="update-notes" hidden></pre>
+    <p id="upd-mac" class="m" hidden>This copy of AgentHaven is not signed by Apple, so macOS will not let it replace itself. AgentHaven downloads the new disk image to your Downloads folder and opens it: drag AgentHaven onto Applications and choose <em>Replace</em>. Your boards are kept.</p>
+    <label class="check"><input type="checkbox" id="upd-auto"> Check for updates automatically (at start and every 6 hours)</label>
+    <div class="row">
+      <button type="button" id="upd-skip" class="ghost" hidden>Skip this version</button>
+      <button type="button" id="upd-releases" class="ghost">All releases</button>
+      <span class="grow"></span>
+      <button type="submit" class="ghost">Close</button>
+      <button type="button" id="upd-check" class="ghost">Check now</button>
+      <button type="button" id="upd-action" hidden></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="share-dialog" aria-labelledby="share-h">
+  <form id="share-form" method="dialog" class="stack">
+    <h2 id="share-h">Share the board as files</h2>
+    <p class="m">AgentHaven writes <code>WORKBOARD.md</code> and <code>LOGBOOK.md</code> into this folder and keeps them in sync while the app runs. Any agent that can edit files, from any vendor, joins by writing commands in the Inbox at the bottom of <code>WORKBOARD.md</code>.</p>
+    <label>Folder (absolute path, e.g. your project root) <input name="dir" required placeholder="/Users/you/projects/my-game"></label>
+    <div id="share-state" class="m"></div>
+    <label id="share-instr-wrap" hidden>Paste this into AGENTS.md, CLAUDE.md, GEMINI.md or your agent's rules <textarea id="share-instr" rows="9" readonly></textarea></label>
+    <div class="row">
+      <button type="button" id="share-unlink" class="danger" hidden>Stop sharing</button>
+      <button type="button" id="share-copy" class="ghost" hidden>Copy instructions</button>
+      <span class="grow"></span>
+      <button type="button" id="share-cancel" class="ghost">Close</button>
+      <button type="submit">Share</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="agent-names"></datalist>
+</body>
+</html>
