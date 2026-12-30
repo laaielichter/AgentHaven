@@ -88,11 +88,22 @@ async function follow(s, id) {
   }
 }
 
+// Commands that only read, or act on, an existing board must not answer from a
+// workspace whose name is a typo; bin/agenthaven.js passes its
+// requireKnownWorkspace helper so they say what `status` and `board` say (#377).
+// Commands that may create a workspace on purpose keep their behaviour.
+const needsKnownWorkspace = (cmd, rest) => ['reserve', 'release', 'reservations', 'stale', 'restore', 'relate'].includes(cmd)
+  || ['timeline', 'performance', 'decisions', 'simulate'].includes(cmd)
+  || (cmd === 'archive' && (!rest.length || rest[0] === 'list'))
+  || ['policy', 'dod', 'webhooks'].includes(cmd)
+  || (cmd === 'land' && ['status', 'queue', 'config'].includes(rest[0]));
+
 // Returns the value to print, or a promise of it.
-function run(cmd, words, { store, agent } = {}) {
+function run(cmd, words, { store, agent, requireKnownWorkspace } = {}) {
+  const { opts, rest } = parse(words, OPTIONS[cmd]);
+  if (needsKnownWorkspace(cmd, rest)) requireKnownWorkspace?.();
   const s = store();
   const actor = agent || 'you';
-  const { opts, rest } = parse(words, OPTIONS[cmd]);
   switch (cmd) {
     case 'reserve':
       need(rest.length, 'reserve <path|glob> ... [ttl=30] [task=<id>]');
