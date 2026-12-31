@@ -14,7 +14,8 @@
 
 <p align="center">
   Español: <a href="docs/translations/README.es.md">README.es.md</a> ·
-  Türkçe: <a href="docs/translations/README.tr.md">README.tr.md</a>
+  Türkçe: <a href="docs/translations/README.tr.md">README.tr.md</a> ·
+  简体中文: <a href="docs/translations/README.zh-CN.md">README.zh-CN.md</a>
 </p>
 
 <p align="center">
